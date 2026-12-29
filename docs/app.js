@@ -27,6 +27,7 @@ const hinh = s => { const t = document.createElement('template'); t.innerHTML = 
 const net = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const HINH = {
   'Trang chủ': net('<path d="M4 11.500 12 4.500l8 7V18a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 18z"/><path d="M9.500 20.500V15a2.500 2.500 0 0 1 5 0v5.500"/>'),
+  but: net('<path d="M5 19l1-4L15.500 5.500a2.100 2.100 0 0 1 3 3L9 18z"/><path d="M18.500 14.500v5M16 17h5M5.500 4v3.500M3.750 5.750h3.500"/>'),
   dua: net('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>'),
   xoay: net('<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 3v4.500H16"/>'),
   anh: net('<rect x="3.500" y="4.500" width="17" height="15" rx="4.500"/><circle cx="9" cy="10" r="1.600"/><path d="M4 17c3-4 5-4 7-2s4 1 9-3"/>'),
@@ -219,7 +220,7 @@ function veSoan() {
   capNhatAnh = () => { veAnh(); xemTruoc(); };
   veAnh();
   const nhacAnh = bai.soAnh && !anh.length ? h('p', { class: 'goiy' }, 'Nháp trước có ' + bai.soAnh + ' ảnh, cần chọn lại. ', nut('Đăng không ảnh', e => { sua('soAnh', 0); e.currentTarget.parentNode.remove(); }, 'phu nho')) : null;
-  const chonAnh = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => {
+  const chonAnh = h('input', { id: 'chonAnh', type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => {
     const chonLai = bai.daGui && bai.soAnh && !anh.length;      // mở lại app rồi chọn lại ảnh cũ: vẫn là bài đang gửi dở
     for (const f of [...e.target.files]) {
       if (anh.length >= 30) { bao('Mỗi bài tối đa 30 ảnh.'); break; }
@@ -228,6 +229,7 @@ function veSoan() {
     }
     if (chonLai) { bai.soAnh = anh.length; luuNhap(); } else sua('soAnh', anh.length);
     e.target.value = '';
+    if (lop.querySelector('[data-ai]')) moAi();
   } });
   const docLuc = () => bai.luc ? 'Bài sẽ lên lúc ' + gio(Date.parse(bai.luc + ':00+07:00')) : '';
   const lucDoc = h('p', { style: 'margin:10px 0 0;font-weight:700', 'aria-live': 'polite' }, docLuc());
@@ -242,8 +244,9 @@ function veSoan() {
       gon && hienT.length < toi.pages.length && h('button', { type: 'button', class: 'lkx rong', onclick: () => { moTrang = true; veSoan(); } }, 'Xem đủ ' + toi.pages.length + ' trang')),
     the(h('h2', {}, 'Hình ảnh'), luoi, nhacAnh, chonAnh, h('button', { type: 'button', class: 'tha', 'data-ten': 'Thêm ảnh', onclick: () => chonAnh.click() }, hinh(HINH.anh), h('span', {}, 'Thêm ảnh')),
       h('div', { id: 'hangAnh', hidden: !anh.length, style: 'margin-top:12px' }, h('button', { type: 'button', class: 'nut phu rong', 'data-ten': 'Chỉnh hình', onclick: moChonCach }, hinh(HINH.dua), 'Chỉnh hình')), h('div', { id: 'ptk' })),
-    the(h('label', { class: 'nhan dam', for: 'msg' }, 'Nội dung'),
-      h('textarea', { id: 'msg', 'data-ten': 'Ô nội dung', placeholder: 'Dán hoặc viết nội dung bài', oninput: e => { bai.rieng = {}; sua('msg', e.target.value); xemTruoc(); } }, bai.msg),
+    bai.ai?.rieng ? the(h('h2', {}, 'Nội dung'), h('p', {}, 'AI đã viết mỗi trang một bài riêng. Bấm Kiểm tra từng trang để xem và sửa từng bài.'), h('div', { class: 'hang' }, nut('AI viết lại', moAi, 'phu', { 'data-ten': 'AI viết bài' }), nut('Dùng một bài chung', () => { if (!confirm('Dùng bài của trang đầu tiên cho mọi trang?')) return; Object.assign(bai, noiDung(bai.trang[0])); bai.rieng = {}; bai.ai.rieng = false; luuNhap(); veSoan(); }, 'phu')), veLai()) :
+    the(h('div', { class: 'tren' }, h('label', { class: 'nhan dam', for: 'msg', style: 'margin:0' }, 'Nội dung'), h('button', { type: 'button', class: 'nut phu nho ai', 'data-ten': 'AI viết bài', onclick: moAi }, hinh(HINH.but), 'AI viết bài')),
+      h('textarea', { id: 'msg', 'data-ten': 'Ô nội dung', placeholder: 'Dán hoặc viết nội dung bài', oninput: e => { bai.rieng = {}; if (!e.target.value.trim()) delete bai.ai; sua('msg', e.target.value); xemTruoc(); } }, bai.msg), veLai(),
       h('label', { class: 'nhan dam', style: 'margin-top:18px', for: 'cm' }, 'Bình luận đầu tiên'),
       h('textarea', { id: 'cm', class: 'ngan', 'data-ten': 'Ô bình luận', placeholder: 'Link đăng ký, thông tin liên hệ. Để trống nếu không cần.', oninput: e => { bai.rieng = {}; sua('cm', e.target.value); xemTruoc(); } }, bai.cm)),
     the(h('h2', {}, 'Thời gian'), h('div', { class: 'chon' }, che('Đăng ngay', false), che('Hẹn lịch', true)), lucKhoi),
@@ -259,8 +262,8 @@ const dauFb = (p, r) => h('div', { class: 'fbd' }, h('span', { class: 'av', 'ari
 /** Khung xem trước bên phải, chỉ hiện trên màn hình rộng. */
 function xemTruoc() {
   const o = $('#truoc'); if (!o) return;
-  const p = toi.pages.find(x => bai.trang.includes(x.id)) || { name: 'Trang của bạn' };
-  o.replaceChildren(h('section', { class: 'the fb' }, dauFb(p), h('p', { class: 'bai' }, bai.msg || 'Nội dung bài sẽ hiện ở đây.'), boAnh(), bai.cm.trim() && h('div', { class: 'fbc' }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('p', {}, h('b', {}, p.name), h('br'), bai.cm))));
+  const p = toi.pages.find(x => bai.trang.includes(x.id)) || { name: 'Trang của bạn' }, nd = noiDung(p.id);
+  o.replaceChildren(h('section', { class: 'the fb' }, dauFb(p), h('p', { class: 'bai' }, nd.msg || 'Nội dung bài sẽ hiện ở đây.'), boAnh(), nd.cm.trim() && h('div', { class: 'fbc' }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('p', {}, h('b', {}, p.name), h('br'), nd.cm))));
 }
 function nutTrang(p) {
   const co = () => bai.trang.includes(p.id);
@@ -377,6 +380,46 @@ async function hoiPtk() {
   finally { ganPtk = false; if (man === 'Soạn bài') vePtk(); }
 }
 
+/* ---------- AI viết bài từ thông tin và ảnh ---------- */
+let aiLan = 0;
+const veLai = () => bai.truoc && h('button', { type: 'button', class: 'lkx', 'data-ten': 'Lấy lại bài trước', onclick: () => { const t = bai.truoc; if (!t) return; delete bai.truoc; delete bai.ai; Object.assign(bai, t); sua('msg', t.msg); veSoan(); bao('Đã lấy lại bài trước khi AI viết.'); } }, 'Lấy lại bài trước khi AI viết');
+function moAi() {
+  ghi('Mở AI viết bài');
+  if (!kho.get('aiOk')) return moLop('AI viết bài', h('div', { 'data-ai': '1' }, h('p', {}, 'AI dùng Gemini bản miễn phí của Google. Thông tin và ảnh bạn gửi có thể được Google dùng để cải thiện sản phẩm, và có thể có người xem.'), h('p', {}, 'Không gửi thông tin nội bộ, giấy tờ, số điện thoại cá nhân hay ảnh riêng tư. Bạn cần đủ 18 tuổi.')), nut('Tôi đồng ý, tiếp tục', () => { kho.set('aiOk', 1); moAi(); }, 'rong'));
+  const o = bai.aiO || (bai.aiO = { tin: bai.ai ? '' : bai.msg, them: '', kieu: '', dai: 'vua', giong: '', anh: true }), giu = () => luuNhap();
+  const nhom = (k, ten, ds) => h('div', {}, h('p', { class: 'nhan' }, ten), h('div', { class: 'chon', style: 'margin:0', role: 'group', 'aria-label': ten }, ds.map(([v, t]) => h('button', { type: 'button', 'data-ten': ten + ' ' + t, 'aria-pressed': String(o[k] === v), onclick: e => { o[k] = v; giu(); [...e.currentTarget.parentNode.children].forEach(b => b.setAttribute('aria-pressed', String(b === e.currentTarget))); } }, t))));
+  const viet = nut(bai.ai ? 'Viết lại' : 'Viết bài', chayAi, 'vang rong', { 'data-ten': 'Viết bài' }), n = Math.min(6, anh.length);
+  moLop('AI viết bài',
+    h('div', { 'data-ai': '1' }, h('label', { class: 'nhan', for: 'aiTin' }, 'Thông tin cho bài'), h('textarea', { id: 'aiTin', 'data-ten': 'Thông tin cho AI', placeholder: 'Sự kiện gì, ở đâu, lúc nào, ai tham gia, link đăng ký. Gạch đầu dòng cũng được.', oninput: e => { o.tin = e.target.value; giu(); } }, o.tin)),
+    anh.length ? h('button', { type: 'button', class: 'trang', style: 'margin:0', 'data-ten': 'AI đọc ảnh', 'aria-pressed': String(o.anh), onclick: e => { o.anh = !o.anh; giu(); e.currentTarget.setAttribute('aria-pressed', String(o.anh)); } }, h('span', { class: 'o', 'data-c': '', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, 'Cho AI đọc ' + n + ' ảnh' + (anh.length > 6 ? ' đầu' : '')), h('small', {}, 'AI đọc chữ trong ảnh và mô tả hoạt động, không đoán tên người'))) : nut('Thêm ảnh cho AI đọc', () => $('#chonAnh')?.click(), 'phu rong'),
+    nhom('kieu', 'Loại bài', [['', 'Tự chọn'], ['tin sự kiện', 'Sự kiện'], ['thông báo', 'Thông báo'], ['tuyển sinh', 'Tuyển sinh']]),
+    nhom('giong', 'Giọng', [['', 'Theo trang'], ['trang trọng', 'Trang trọng'], ['gần gũi', 'Gần gũi']]),
+    nhom('dai', 'Độ dài', [['ngan', 'Ngắn'], ['vua', 'Vừa'], ['dai', 'Dài']]),
+    h('div', {}, h('label', { class: 'nhan', for: 'aiThem' }, 'Yêu cầu thêm'), h('textarea', { id: 'aiThem', class: 'ngan', 'data-ten': 'Yêu cầu thêm', placeholder: 'Ví dụ: nhấn vào học bổng, không dùng biểu tượng', oninput: e => { o.them = e.target.value; giu(); } }, o.them)),
+    h('p', { id: 'aiLoi', class: 'loi', role: 'alert' }), viet);
+}
+async function chayAi() {
+  const o = bai.aiO, cu = bai, lan = ++aiLan, dung = o.anh ? anh.slice(0, 6) : [], loi = t => { if ($('#aiLoi')) $('#aiLoi').textContent = t; };
+  if (!o.tin.trim() && !dung.length) return loi('Hãy nhập thông tin hoặc thêm ảnh.');
+  if (bai.trang.some(id => kq[id] && kq[id].st !== 'error')) return loi('Bài này đã gửi rồi. Hãy tạo bài mới.');
+  const nutV = lop.querySelector('[data-ten="Viết bài"]'), chu = nutV.textContent, con = () => lan === aiLan && bai === cu && phien && lop.querySelector('#aiTin'); nutV.disabled = true; loi(''); viec = 'AI viết bài';
+  try {
+    const gui = []; for (const [i, a] of dung.entries()) { nutV.textContent = 'Đang chuẩn bị ảnh ' + (i + 1) + '/' + dung.length; gui.push(await doc64(await nhoAnh(a.b, 1280, 9e5))); }
+    const ds = [...bai.trang], ra = []; let doc = [];
+    for (let i = 0; i < Math.max(1, ds.length); i += 5) { if (!con()) return; nutV.textContent = 'AI đang viết' + (ds.length > 5 ? ' ' + Math.min(i + 5, ds.length) + '/' + ds.length + ' trang' : '') + '. Giữ app mở'; const r = await goi('aiViet', { tin: o.tin, them: o.them, kieu: o.kieu, giong: o.giong, dai: o.dai, anh: gui, pages: ds.slice(i, i + 5) }); ra.push(...r.trang); if (!i) doc = r.anh; }
+    if (!con()) return;
+    bai.truoc = { msg: bai.msg, cm: bai.cm, rieng: bai.rieng }; const { msg, cm } = ra[0];
+    sua('msg', msg); bai.cm = cm; bai.rieng = {}; if (ra.length > 1) ra.forEach(t => { bai.rieng[t.id] = { msg: t.msg, cm: t.cm }; });
+    bai.ai = { rieng: ra.length > 1, ok: false, so: [...new Set(ra.flatMap(t => t.so))], doc: doc.map(a => a.chu).filter(Boolean), thay: doc.map(a => a.thay) };
+    luuNhap(); dongLop(); veSoan(); bao(ra.some(t => thieu(t.msg + t.cm)) ? 'AI viết xong. Còn chỗ [CẦN BỔ SUNG], hãy điền trước khi đăng.' : 'AI viết xong. Hãy đọc và đối chiếu trước khi đăng.');
+  } catch (x) { if (con()) { nutV.disabled = false; nutV.textContent = chu; loi(x.message); } if (phien) loiViec(x, 'AI viết bài', '', true); }
+}
+/** Bài do AI viết: phải có người đối chiếu rồi mới đăng được. */
+const theDoiChieu = xem => bai.ai && h('section', { class: 'the doi' }, h('h2', {}, 'Đối chiếu bài AI viết'),
+  bai.ai.so.length > 0 && h('p', {}, 'Số không có trong thông tin bạn nhập: ', h('b', {}, bai.ai.so.join(' · '))),
+  bai.ai.doc.length > 0 && h('details', {}, h('summary', {}, 'Chữ AI đọc từ ảnh'), ...bai.ai.doc.map(t => h('p', {}, t))),
+  h('button', { type: 'button', class: 'trang', style: 'margin:0', 'data-ten': 'Đã đối chiếu', disabled: dangGui, 'aria-pressed': String(bai.ai.ok), onclick: e => { bai.ai.ok = !bai.ai.ok; luuNhap(); e.currentTarget.setAttribute('aria-pressed', String(bai.ai.ok)); xem(); } }, h('span', { class: 'o', 'data-c': '', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, 'Tôi đã đối chiếu tên, ngày giờ, địa điểm và số liệu'))));
+
 /* ---------- Kiểm tra từng trang và gửi ---------- */
 const noiDung = id => ({ msg: bai.msg, cm: bai.cm, ...bai.rieng[id] });
 const thieu = t => /\[\s*CẦN BỔ SUNG/i.test(t.normalize('NFC'));
@@ -385,11 +428,12 @@ function veKiem() {
   viec = (bai.hen ? 'Hẹn lịch' : 'Đăng ngay') + ' bài ' + (anh.length ? anh.length + ' ảnh' : 'chữ') + ' lên ' + bai.trang.length + ' trang';
   const ds = toi.pages.filter(p => bai.trang.includes(p.id)), con = ds.filter(p => !xong(p.id));
   const loiO = {};
-  const kiemLai = () => { let hong = false; for (const p of con) { const n = noiDung(p.id), l = thieu(n.msg + n.cm) ? 'Còn chỗ [CẦN BỔ SUNG]. Điền đủ rồi mới đăng được.' : n.cm.trim() && !p.canComment ? 'Trang này chưa cho bạn quyền bình luận. Hãy xóa bình luận ở đây.' : !n.msg.trim() && !anh.length ? 'Trang này chưa có nội dung.' : ''; loiO[p.id].textContent = l; if (l) hong = true; } gui.disabled = hong || dangGui; };
+  const kiemLai = () => { let hong = false; for (const p of con) { const n = noiDung(p.id), l = thieu(n.msg + n.cm) ? 'Còn chỗ [CẦN BỔ SUNG]. Điền đủ rồi mới đăng được.' : n.cm.trim() && !p.canComment ? 'Trang này chưa cho bạn quyền bình luận. Hãy xóa bình luận ở đây.' : !n.msg.trim() && !anh.length ? 'Trang này chưa có nội dung.' : ''; loiO[p.id].textContent = l; if (l) hong = true; } gui.disabled = hong || dangGui || !!(bai.ai && !bai.ai.ok); };
   const daThu = Object.keys(kq).length > 0;
   const gui = nut(daThu ? 'Gửi lại trang lỗi' : (bai.hen ? 'Hẹn lịch ' : 'Đăng ngay ') + ds.length + ' trang', () => guiHet(con), 'vang rong', { 'data-ten': daThu ? 'Gửi lại' : bai.hen ? 'Hẹn lịch' : 'Đăng ngay' });
   khung('Kiểm tra', 'Soạn bài',
     the(h('h2', {}, bai.hen ? 'Hẹn lịch' : 'Đăng ngay'), h('p', {}, bai.hen ? gio(lucMs()) : 'Bài lên trang ngay sau khi bạn xác nhận.'), h('p', { style: 'margin:0' }, 'Trang: ' + ds.map(p => p.name).join(', '))),
+    con.length > 0 && theDoiChieu(kiemLai),
     ...ds.map(p => {
       const n = noiDung(p.id), r = kq[p.id], khoaO = xong(p.id) || dangGui || (r && r.st === 'unknown');
       const o = (k, ten, l) => [h('label', { class: 'nhan', style: 'margin-top:12px', for: k + p.id }, ten), h('textarea', { id: k + p.id, class: l, 'data-ten': ten, readonly: khoaO, oninput: e => { bai.rieng[p.id] = { ...bai.rieng[p.id], [k]: e.target.value }; luuNhap(); kiemLai(); } }, n[k])];
@@ -405,7 +449,7 @@ function veKiem() {
 }
 /** Bài trong ô soạn đã lên hết các trang: không còn là nháp nữa. */
 const xongHet = () => bai.daGui && bai.trang.length > 0 && bai.trang.every(id => ['posted', 'scheduled', 'canceled'].includes(kq[id]?.st));
-const nhapBan = () => (bai.msg.trim() || bai.cm.trim() || anh.length || bai.soAnh) && !xongHet();
+const nhapBan = () => (bai.msg.trim() || bai.aiO?.tin.trim() || bai.cm.trim() || anh.length || bai.soAnh) && !xongHet();
 /** Đưa chữ của một bài trong Lịch về ô soạn. */
 function soanLai(j) { anh.forEach(a => URL.revokeObjectURL(a.url)); anh = []; bai = { ...moi(), msg: j.msg, cm: j.cm, trang: [j.pageId], hen: j.st === 'scheduled' }; kq = {}; luuNhap(); }
 function baiMoi() { anh.forEach(a => URL.revokeObjectURL(a.url)); anh = []; kq = {}; bai = moi(); luuNhap(); veSoan(); }
@@ -468,7 +512,7 @@ async function veNha(tai) {
   const ds = lich || [], can = ds.filter(canXem), sap = ds.filter(j => j.st === 'scheduled').sort((a, b) => a.when - b.when);
   const dong = (j, phu) => h('button', { type: 'button', class: 'dong', 'data-ten': 'Mở lịch', onclick: () => { locLich = { loai: canXem(j) ? 'can' : 'hen', ngay: '' }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(j.page)), h('span', {}, h('b', {}, j.page), h('small', {}, phu), h('em', {}, j.msg.replace(/\s+/g, ' ').slice(0, 70) || 'Bài ảnh')));
   khung('Trang chủ', 'Trang chủ',
-    h('section', { class: 'the chinh' }, h('h2', {}, nhapBan() ? 'Bạn đang soạn dở một bài' : 'Hôm nay đăng gì?'), nhapBan() && h('p', {}, (bai.msg.trim() || 'Bài ảnh').replace(/\s+/g, ' ').slice(0, 90)), nut(nhapBan() ? 'Soạn tiếp' : 'Tạo bài', veSoan, 'vang rong')),
+    h('section', { class: 'the chinh' }, h('h2', {}, nhapBan() ? 'Bạn đang soạn dở một bài' : 'Hôm nay đăng gì?'), nhapBan() && h('p', {}, (bai.msg.trim() || bai.aiO?.tin.trim() || 'Bài ảnh').replace(/\s+/g, ' ').slice(0, 90)), nut(nhapBan() ? 'Soạn tiếp' : 'Tạo bài', veSoan, 'vang rong'), nut('AI viết từ ảnh hoặc thông tin', () => { veSoan(); moAi(); }, 'mo2 rong')),
     loiLich && h('p', { class: 'loi' }, loiLich),
     can.length > 0 && the(h('h2', {}, 'Cần bạn xem lại'), ...can.slice(0, 3).map(j => dong(j, j.cst === 'fail' && j.st === 'posted' ? 'Bình luận chưa gửi được' : TT[j.st]?.[0] || ''))),
     the(h('h2', {}, 'Sắp đăng'), ...(sap.length ? sap.slice(0, 3).map(j => dong(j, gio(j.when * 1000))) : [h('p', { class: 'goiy' }, lich ? 'Chưa có bài nào được hẹn.' : 'Đang tải')]), sap.length > 3 && nut('Xem cả ' + sap.length + ' bài', () => { locLich = { loai: 'hen', ngay: '' }; veLich(); }, 'phu nho')),
@@ -519,16 +563,20 @@ function theBai(j) {
       j.st === 'posted' && j.cst === 'fail' && nut('Gửi lại bình luận', async e => { e.currentTarget.disabled = true; try { await goi('retryComment', { id: j.id }); } catch (x) { loiViec(x, 'Gửi lại bình luận', j.page); } if (phien) veLich(true); }, 'nho')));
 }
 async function xoaLich(j, b) {
-  const cungBai = !bai.daGui && bai.msg.trim() === j.msg && bai.cm.trim() === j.cm, ban = nhapBan() && !cungBai;
+  const baiLuc = bai, cungBai = !bai.daGui && bai.msg.trim() === j.msg && bai.cm.trim() === j.cm, ban = nhapBan() && !cungBai;
   if (!confirm('Xóa lịch đăng này trên trang ' + j.page + '?\n' + (ban ? 'Ô soạn bài đang có bài khác nên được giữ nguyên. Muốn lấy lại chữ của bài này, bấm Soạn lại ở mục Lịch.' : 'Nội dung chữ được đưa lại vào ô soạn bài, ảnh cần chọn lại.'))) return;
   b.disabled = true; viec = 'Xóa lịch';
   try {
     await goi('cancel', { id: j.id });
-    if (cungBai) { if (!bai.trang.includes(j.pageId)) { bai.trang.push(j.pageId); luuNhap(); } }      // xóa cùng một bài trên nhiều trang: gom các trang lại
-    else if (!ban) soanLai(j);
-    bao(ban ? 'Đã xóa lịch.' : 'Đã xóa lịch. Nội dung đang ở mục Soạn bài.');
+    // Trong lúc chờ, người dùng có thể đã sang màn soạn và gõ bài khác: không ghi đè, không kéo về mục Lịch.
+    const cu = cungBai && bai === baiLuc && bai.msg.trim() === j.msg, dua = cu || (!nhapBan() && !lop.firstChild);
+    if (cu) { if (!bai.trang.includes(j.pageId)) { bai.trang.push(j.pageId); luuNhap(); } }      // xóa cùng một bài trên nhiều trang: gom các trang lại
+    else if (dua) soanLai(j);
+    if (dua && man === 'Soạn bài' && !lop.firstChild) veSoan();
+    bao(!dua ? 'Đã xóa lịch.' : 'Đã xóa lịch. Nội dung đang ở mục Soạn bài.');
   } catch (x) { loiViec(x, 'Xóa lịch', j.page); }
-  if (phien) veLich(true);
+  if (!phien) return;
+  if (man === 'Lịch') veLich(true); else { lich = null; if (man === 'Trang chủ') veNha(true); }
 }
 
 /* ---------- Tài khoản ---------- */
@@ -561,7 +609,7 @@ addEventListener('online', guiCho);
 function loiViec(x, viTri, trang = '', imLang) {
   if (!imLang) bao(x.message);
   ghi('Lỗi: ' + (x.code || 'APP'));
-  if (['AUTH', 'CODE', 'BUSY', 'TIME', 'MISSING', 'EMPTY', 'LIMIT', 'LIVE', 'MAY'].includes(x.code)) return;
+  if (['AUTH', 'CODE', 'BUSY', 'TIME', 'MISSING', 'EMPTY', 'LIMIT', 'LIVE', 'MAY', 'AI_HET', 'AI_CHUA', 'PHOTO'].includes(x.code)) return;
   guiGopY({ ...boiCanh(), auto: true, target: viTri, page: trang, error: (x.code || 'APP') + ': ' + x.message + (x.detail ? ' — ' + x.detail : '') });
 }
 let soLoi = 0;
@@ -570,7 +618,7 @@ addEventListener('error', e => { if (e.message) loiApp(e.message + ' @' + (e.fil
 addEventListener('unhandledrejection', e => loiApp(e.reason?.stack || e.reason));
 document.addEventListener('click', e => { const t = e.target.closest?.('[data-ten]'); if (t && !t.closest('#lop')) ghi('Bấm ' + t.dataset.ten); }, true);
 
-function dongLop() { lop.replaceChildren(); $('#bong').hidden = false; }
+function dongLop() { aiLan++; lop.replaceChildren(); $('#bong').hidden = false; }
 function moGopY(f = { kind: 'Báo lỗi', desc: '', target: '', shot: null }) {
   const bc = f.bc || (f.bc = boiCanh()); $('#bong').hidden = true; $('#bao').textContent = '';
   const loai = ['Báo lỗi', 'Góp ý', 'Muốn thêm'].map(t => h('button', { type: 'button', 'aria-pressed': String(f.kind === t), onclick: () => { f.kind = t; moGopY(f); } }, t));

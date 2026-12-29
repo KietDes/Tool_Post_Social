@@ -16,7 +16,8 @@
 - [ ] Bình luận kèm ảnh, Reels, video ngang
 - [x] v0.2.0 giao diện kiểu Business Suite: trang chủ, xem trước, lịch theo ngày, trang dùng thử `docs/thu.html`
 - [x] v0.3.0 chỉnh hình: chỉnh trên máy và cầu nối PhotoTK (đã chạy PhotoTK thật với máy chủ giả; chưa thử qua Google Drive thật)
-- [ ] Gemini, học từ bài cũ, chấm bài theo khuyến nghị của Facebook, giờ đăng tốt
+- [x] v0.4.0 AI viết bài từ thông tin và ảnh, học giọng từ bài cũ, bắt buộc đối chiếu trước khi đăng (mới thử với Gemini giả lập, **chưa thử khóa thật**)
+- [ ] Giờ đăng tốt
 - [ ] Mẫu bình luận từng trang, thông tin cố định của LHU (chờ chủ dự án gửi)
 
 ## Bài học khi thử (29/12/2026)
@@ -30,6 +31,11 @@
 - Chạy bền 3 lượt x 25 phút trên bản máy chủ hiện tại (Facebook giả lập): khoảng 18,7 triệu thao tác, 0 lỗi.
 - Chưa thử: Facebook thật, Apps Script thật, điện thoại thật. Việc kế tiếp nằm ở HUONG_DAN.md.
 - Video hướng dẫn: `video/TKUP_Post_Huong_Dan.mp4` (chỉ lưu trên Drive). Làm lại: `giong.py`, `quay.py`, `ghep.py` trong cùng thư mục.
+
+## Bài học thêm (v0.2 đến v0.4)
+- Thao tác chờ mạng xong phải đọc lại trạng thái rồi mới ghi: xóa lịch từng ghi đè chữ đang gõ.
+- Chạy thử công cụ thật ít nhất một lần: PhotoTK giả không lộ ra tùy chọn sai, chỉnh tự động từng làm tối ảnh có phông trắng.
+- Sửa app hay máy chủ xong phải chạy `python tests/dong_goi.py`, nếu không trang dùng thử sẽ trắng.
 
 ## Khi chủ dự án nói "cải tiến"
 Đọc Issues đang mở ở kho góp ý → sửa → thêm bài thử → chạy đủ 4 bộ thử → tăng `ver` trong `docs/config.js` → đẩy lên GitHub → đóng phiếu kèm số phiên bản. Nếu sửa `server/`, chủ dự án phải dán lại mã và triển khai phiên bản mới.

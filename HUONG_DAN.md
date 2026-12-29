@@ -2,7 +2,7 @@
 
 Làm trên máy tính, theo đúng thứ tự. Tên nút trên trang Meta và Google có thể khác một chút; vướng ở đâu thì chụp màn hình gửi Claude (che các mã bí mật).
 
-> **Không gửi vào chat và không dán vào file nào trong thư mục này:** App Secret, mã GitHub, mã `PTK_KEY`. Chỉ dán vào Script Properties ở bước 4.
+> **Không gửi vào chat và không dán vào file nào trong thư mục này:** App Secret, mã GitHub, mã `PTK_KEY`, khóa `GEMINI_KEY`. Chỉ dán vào Script Properties ở bước 4.
 
 Hai địa chỉ sẽ dùng nhiều lần:
 
@@ -65,12 +65,19 @@ Làm trên máy tính đã cài PhotoTK và Photoshop.
 
 PhotoTK chỉnh sáng, màu và da nhẹ; không cắt, không lọc bỏ ảnh. Tắt máy thì ảnh nằm chờ, mở lại là chạy tiếp. Lộ mã thì đổi `PTK_KEY` trong Script Properties, xóa `%USERPROFILE%\TKUP_Post\cau_noi.json` rồi chạy lại.
 
+## Bước 6c. Bật AI viết bài
+1. Mở `https://aistudio.google.com/apikey` bằng Gmail cá nhân, bấm **Create API key**. Không bật thanh toán để giữ bản miễn phí.
+2. Thêm vào Script Properties: `GEMINI_KEY` = khóa vừa tạo.
+
+Ở bản miễn phí, Google có thể dùng thông tin và ảnh gửi vào để cải thiện sản phẩm, và có thể có người xem. Không gửi giấy tờ, thông tin nội bộ hay ảnh riêng tư. Bản miễn phí có giới hạn lượt mỗi ngày; hết lượt thì app báo, các phần khác vẫn chạy bình thường.
+
 ## Bước 7. Thử thật
 Thử trên trang thử nghiệm, theo thứ tự:
 1. Đăng nhập, xem danh sách trang có đúng không.
 2. Đăng ngay một bài chữ có bình luận, rồi một album 3 ảnh.
 3. Hẹn một bài sau 15 phút, rồi hẹn và xóa một bài khác.
-4. **Quan trọng nhất:** mở bài bằng tài khoản Facebook khác, không quản lý trang và không có vai trò trong ứng dụng. Ghi lại có thấy bài hay không.
+4. Cho AI viết một bài từ 2 ảnh, đối chiếu xem AI có thêm chi tiết không có thật không.
+5. **Quan trọng nhất:** mở bài bằng tài khoản Facebook khác, không quản lý trang và không có vai trò trong ứng dụng. Ghi lại có thấy bài hay không.
 
 ## Thêm tài khoản khác (tài khoản B)
 Trong ứng dụng Meta: **App roles → Roles → Add people**, chọn vai trò **Tester**. Người đó phải chấp nhận lời mời.

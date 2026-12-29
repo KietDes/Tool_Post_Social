@@ -33,7 +33,7 @@ function goc() {
   trang['1002'].ai.B = T;                                 // A và B cùng quản lý
   trang['2001'] = { name: 'Trang của B', ai: { B: T } };
   trang['2002'] = { name: 'Trang chỉ được đăng', ai: { B: ['CREATE_CONTENT'] } };
-  return { props: { FB_APP_ID: '111', FB_APP_SECRET: 'bimat', APP_URL: APP, PTK_KEY: 'khoaPtk', GH_REPO: 'x/gopy', GH_TOKEN: 'github_pat_gia', SHEET_ID: 'S' }, cache: {},
+  return { props: { FB_APP_ID: '111', FB_APP_SECRET: 'bimat', APP_URL: APP, PTK_KEY: 'khoaPtk', GEMINI_KEY: 'AIzaGia0000000000000000000000', GH_REPO: 'x/gopy', GH_TOKEN: 'github_pat_gia', SHEET_ID: 'S' }, cache: {},
     sheet: { jobs: [], feedback: [], luu: [], ptk: [] }, drive: {}, trang, bai: {}, anh: {}, chet: {}, so: 1, issues: [], file: {}, riengTu: true };
 }
 GL.S = goc(); GL.lamLai = () => { GL.S = goc(); GL.lech = 0; GL.loi = []; GL.mail = []; GL.nhatKy = []; };
@@ -56,7 +56,7 @@ const bang = n => ({ getDataRange: () => ({ getValues: () => GL.S.sheet[n].lengt
 const Drive = { Files: { create: (o, b) => { const id = 'f' + GL.S.so++; GL.S.drive[id] = { ten: o.name, d: b ? b.b64 : '' }; return { id }; }, update: (o, id) => { if (!GL.S.drive[id]) throw new Error('File not found'); if (o.trashed) delete GL.S.drive[id]; return { id }; } } };
 const ScriptApp = { getOAuthToken: () => 'ya29.gia' };
 const SpreadsheetApp = { openById: () => ({ getSheetByName: bang }), flush() {} };
-const Utilities = { getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, computeDigest: (a, s) => ky(sha256(utf(s))),
+const Utilities = { sleep: () => {}, getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, computeDigest: (a, s) => ky(sha256(utf(s))),
   computeHmacSha256Signature: (v, k) => ky(hmac(v, k)), base64Decode: s => ky([...atob(s)].map(c => c.charCodeAt(0))), base64Encode: b => btoa(b.map(x => String.fromCharCode(x & 255)).join('')),
   newBlob: (b, t, n) => ({ blob: true, size: b.length, t, n, get b64() { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.slice(i, i + 8192).map(x => x & 255)); return btoa(s); } }) };
 const ContentService = { MimeType: { JSON: 1 }, createTextOutput: s => ({ s, setMimeType() { return this; } }) };
@@ -75,11 +75,18 @@ const UrlFetchApp = { fetch(url, o) {
   if (l && l.kieu === 'html') return tra(502, '<html>Bad gateway</html>');
   if (GL.xen && !GL.khoa && !GL.trongXen) { GL.trongXen = true; try { GL.xen('truoc'); } finally { GL.trongXen = false; } }
   if (url.startsWith('https://www.googleapis.com/drive/')) { const f = GL.S.drive[url.split('/files/')[1].split('?')[0]]; return f ? { getResponseCode: () => 200, getContent: () => ky([...atob(f.d)].map(c => c.charCodeAt(0))) } : tra(404, {}); }
+  if (url.startsWith('https://generativelanguage')) { if (o.headers['x-goog-api-key'] !== 'AIzaGia0000000000000000000000') return tra(403, { error: { code: 'permission_denied', message: 'API key invalid' } }); const b = JSON.parse(o.payload); GL.aiHoi = b; const x = GL.aiTra ? GL.aiTra(b) : aiMau(b); return tra(x.ma || 200, x.ma ? x : { status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(x) }] }] }); }
   const r = url.startsWith('https://api.github.com') ? github(url, o) : facebook(url, o);
   if (GL.xen && !GL.khoa && !GL.trongXen) { GL.trongXen = true; try { GL.xen('sau'); } finally { GL.trongXen = false; } }      // việc khác chen vào đúng lúc đang chờ mạng
   if (l && l.kieu === 'matSau') throw new Error('Timeout: ' + url);
   return r;
 } };
+/* AI giả lập: ghép câu có sẵn, không nhìn ảnh. Chỉ để thử luồng bấm. */
+function aiMau(b) {
+  const d = JSON.parse(b.input.at(-1).text.split('\n')[1]), n = b.input.length - 1, t = d.thong_tin, link = (t.match(/https?:\/\/\S+/) || [''])[0], chu = t.replace(link, '').trim();
+  return { anh: Array.from({ length: n }, (_, i) => ({ thay: 'Ảnh mẫu ' + (i + 1) + ', AI giả lập không đọc ảnh thật', chu: i ? '' : 'KHÓA 2027' })), thieu: /\d/.test(t) ? [] : ['ngày giờ'],
+    trang: d.trang.map((p, i) => ({ id: p.id, bai: ['Thông tin mới dành cho bạn', 'Mời bạn cùng xem', 'Có tin mới đây'][i % 3] + (p.ten ? ' từ ' + p.ten : '') + '.\n\n' + (chu || 'Hình ảnh mới của trang.') + (/\d/.test(t) ? '' : '\n\nThời gian: [CẦN BỔ SUNG: ngày giờ]') + (n ? '\n\nKhóa 2027.' : ''), binh_luan: link && 'Xem chi tiết: ' + link })) };
+}
 function github(url, o) {
   const p = url.split('/repos/x/gopy')[1], b = o.payload && JSON.parse(o.payload);
   if (o.headers.Authorization !== 'Bearer github_pat_gia') return tra(401, {});
