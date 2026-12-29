@@ -1,0 +1,41 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Bấm loạn</title><iframe id="f" style="width:375px;height:760px;border:0"></iframe><pre id="kq"></pre>
+<script>
+// Bấm và gõ ngẫu nhiên trên app thật, mạng chập chờn, thỉnh thoảng tắt mở app; không được văng lỗi, kẹt màn hình, đăng trùng.
+const P = new URLSearchParams(location.search), F = document.getElementById('f'), giay = +(P.get('giay') || 40); let r = +(P.get('hat') || 12345);
+const rnd = n => { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor(r / 2147483648 * n); }, ngu = ms => new Promise(x => setTimeout(x, ms)), W = () => F.contentWindow, D = () => F.contentDocument;
+const loi = []; let bam = 0, mo = 0, man = {}, so = 0, hongTai = 0;
+async function moApp(q = '') { F.src = 'about:blank'; await ngu(20); F.src = 'demo.html?demo=1' + q; for (let i = 0; i < 1000; i++) { try { if (W().TKUP_DEMO && W().GL && D().querySelector('main')) break; } catch {} await ngu(20); } chuan(); mo++; }
+function chuan() { const w = W(); if (w.daChuan) return; w.daChuan = true; w.confirm = () => rnd(5) > 0; w.open = () => null; w.TKUP_DEMO.tre = 3; w.TKUP_DEMO.chon = rnd(3) ? 'A' : 'B'; w.prompt = () => null;
+  w.addEventListener('error', e => loi.push('LỖI JS: ' + e.message + ' dòng ' + e.lineno)); w.addEventListener('unhandledrejection', e => loi.push('LỖI JS: ' + (e.reason?.stack || e.reason)));
+  w.TKUP_DEMO.goi = (g => async q => { if (rnd(14) === 0) throw new TypeError('Failed to fetch'); const x = await g(q); if (rnd(14) === 0) throw new TypeError('Failed to fetch'); return x; })(w.TKUP_DEMO.goi); }
+setInterval(() => fetch('/dem', { method: 'POST', body: bam + ' bấm, ' + mo + ' mở' + ', lỗi ' + loi.length + ' ' + (loi[0] || '') }).catch(() => {}), 3000);
+(async () => {
+  localStorage.clear(); await moApp(); const het = Date.now() + giay * 1000; let lau = 0;
+  while (Date.now() < het && loi.length < 8) { try {
+    if (!W().TKUP_DEMO || !D()?.querySelector('main')) { await ngu(20); if (++lau > 300) { loi.push('Trắng màn hình'); break; } continue; }
+    lau = 0; chuan(); const d = D(), h1 = d.querySelector('h1')?.textContent; man[h1] = (man[h1] || 0) + 1;
+    const o = d.querySelector('.cua input');
+    if (o) { if (!o.disabled) { let v = '135790'; if (h1 === 'Nhập mã 6 số') { [...d.querySelectorAll('button')].find(b => b.textContent === 'Quay lại')?.click(); continue; } if (rnd(12) === 0) v = '000000'; o.value = v; o.dispatchEvent(new (W().Event)('input')); } await ngu(60); continue; }
+    if (rnd(6) === 0) W().GL.loi = [{ khop: [/feed/, /comments/, /is_published/, /photos/][rnd(4)], kieu: ['mat', 'matSau', 'html', { code: 200, http: 403 }][rnd(4)], lan: 1 }];
+    if (rnd(10) === 0) W().GL.lech += 65000;
+    const lop = d.querySelector('.chi'); if (lop) { lop.dispatchEvent(new (W().MouseEvent)('click', { clientX: rnd(370), clientY: rnd(750), bubbles: true })); await ngu(5); continue; }
+    const g = [...d.querySelectorAll((d.querySelector('.tam') ? '.tam ' : '') + 'textarea:not([readonly])')], k = rnd(10);
+    if (k < 3 && g.length) { const e = g[rnd(g.length)]; e.value = ['Bài số ' + (++so), 'Có [CẦN BỔ SUNG]', '', '<b>x</b> & "y" 🎓'][[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 2, 3][rnd(13)]]; e.dispatchEvent(new (W().Event)('input')); }
+    else if (k === 3 && d.querySelector('#luc')) { const e = d.querySelector('#luc'); e.value = new Date(W().Date.now() + 7 * 36e5 + (rnd(100) + 5) * 60000 * 3).toISOString().slice(0, 16); e.dispatchEvent(new (W().Event)('change')); }
+    else if (rnd(120) === 0) { await moApp(); continue; }
+    else { const b = [...d.querySelectorAll((d.querySelector('.tam') ? '.tam ' : '') + 'button:not([disabled])')].filter(x => x.offsetParent && !/Thêm ảnh|Kèm ảnh/.test(x.textContent)); const uu = rnd(3) ? null : b.find(x => /^(Kiểm tra từng trang|Đăng ngay \d|Hẹn lịch \d|Gửi lại|Soạn bài mới)/.test(x.textContent)); const n = uu || b[rnd(b.length)]; if (n && (!/Đăng xuất|Quên PIN/.test(n.textContent) || rnd(25) === 0)) { if (P.get('vet')) fetch('/dem', { method: 'POST', body: bam + ' trước khi bấm: ' + h1 + ' / ' + n.textContent }).catch(() => {}); n.click(); if (rnd(4) === 0) n.click(); bam++; } }
+    await ngu(rnd(3) ? 1 : 25);
+    if (d.documentElement.scrollWidth > W().innerWidth + 1) loi.push('Tràn ngang ở ' + h1);
+  } catch (e) { if (e.name !== 'SecurityError' && !(e instanceof TypeError && !D()?.querySelector('main'))) loi.push('Bài thử vấp: ' + e.message); await ngu(30); if (e.name === 'SecurityError' && ++lau > 60) { lau = 0; hongTai++; await moApp(); } } }
+  await moApp();
+  await ngu(500); const S = W().GL.S, dau = {};
+  Object.values(S.bai).forEach(b => { if (/Bài số/.test(b.message)) { const k = b.pid + '|' + b.message + '|' + b.hen; dau[k] = (dau[k] || 0) + 1; } if (b.cm.length > 1) loi.push('Bình luận trùng'); });
+  const jobs = S.sheet.jobs.map(x => JSON.parse(x[1]));
+  jobs.forEach(j => { if (j.st === 'posted' && !S.bai[j.post]) loi.push('Báo đăng mà không có bài'); if (/CẦN BỔ SUNG/.test(j.msg + j.cm)) loi.push('Lọt bài thiếu dữ kiện'); });
+  const nhom = {}; jobs.forEach(j => { if (j.post && S.bai[j.post]) (nhom[j.post] = nhom[j.post] || []).push(j.id); }); Object.values(nhom).forEach(v => v.length > 1 && loi.push('Hai việc nhận chung một bài'));
+  if (Object.keys(S.bai).length > jobs.filter(j => j.post).length + jobs.filter(j => ['unknown', 'sending'].includes(j.st)).length) loi.push('Có bài trên Facebook mà app không biết');
+  const tu = S.issues.filter(i => /Mã nguồn app/.test(i.body)); if (tu.length) loi.push('App tự báo lỗi mã nguồn: ' + tu[0].title);
+  const ra = `${bam} lần bấm, ${mo} lần mở app (${hongTai} lần máy chủ thử không trả trang), ${Object.keys(S.bai).length} bài. LỖI ${loi.length}\n` + loi.map(x => 'HỎNG ' + x).join('\n') + '\nmàn hình ' + JSON.stringify(man);
+  document.getElementById('kq').textContent = ra; fetch('/bam_loan.html', { method: 'POST', body: ra });
+})().catch(e => fetch('/bam_loan.html', { method: 'POST', body: 'HỎNG bài thử: ' + e.stack }));
+</script>

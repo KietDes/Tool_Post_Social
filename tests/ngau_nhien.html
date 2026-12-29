@@ -1,0 +1,45 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Thử ngẫu nhiên</title><pre id="kq">ĐANG CHẠY</pre>
+<script src="gia_lap.js"></script><script src="../server/Code.gs"></script>
+<script>
+// Nhiều người dùng bấm lung tung trong khi mạng/Facebook lỗi ngẫu nhiên; sau đó kiểm tra các điều LUÔN phải đúng.
+const P = new URLSearchParams(location.search), giay = +(P.get('giay') || 40); let hat = +(P.get('hat') || _now() % 1e9);
+let r; const rnd = n => { r = (r * 1103515245 + 12345) % 2147483648; return Math.floor(r / 2147483648 * n); }, chon = a => a[rnd(a.length)];
+const loi = []; let luot = 0, viec = 0, soBai = 0, dem = {};
+const goi = (a, q, tk) => { viec++; const x = GL.goi({ ...q, action: a, token: tk }); const k = a + ':' + (x.ok ? 'ok' : x.code); dem[k] = (dem[k] || 0) + 1; return x; };
+const vao = ai => { const s = goi('loginStart').data; return goi('loginFinish', { state: s.state, code: ai, secret: s.secret }).data.session.token; };
+function mot(h) {
+  r = h; GL.lamLai(); GL.xen = null; const sai = m => loi.push('hạt ' + h + ': ' + m), tk = { A: vao('A'), B: vao('B') }, gui = [];
+  const trangCua = { A: Object.keys(GL.S.trang).filter(p => GL.S.trang[p].ai.A), B: ['1002', '2001', '2002'] };
+  if (P.get('xen')) GL.xen = () => { if (rnd(5)) return; const ai = chon(['A', 'B']), k = rnd(5);
+    if (k < 2) { viec++; chayNgam(); } else if (k < 4 && gui.length) { const x = rnd(2) ? gui.at(-1) : chon(gui); goi('publish', x.g, tk[x.ai]); }
+    else { const j = goi('jobs', {}, tk[ai]).data; if (j?.length) goi(rnd(2) ? 'cancel' : 'retryComment', { id: chon(j).id }, tk[ai]); } };
+  for (let i = 0; i < 40; i++) {
+    GL.lech += rnd(4) ? rnd(90000) : rnd(5400000);
+    if (rnd(3) === 0) GL.loi = [{ khop: chon([/feed/, /comments/, /is_published/, /delete/, /me\/accounts/, /photos/, /_posts/, /./]), kieu: chon(['mat', 'matSau', 'html', { code: 1, http: 500 }, { code: 368 }, { code: 4 }, { code: 200, http: 403 }]), lan: 1 + rnd(3) }];
+    else if (rnd(2)) GL.loi = [];
+    const ai = chon(['A', 'B']), k = rnd(10);
+    if (k < 4) { const g = { requestId: 'hat' + h + '-' + i + '-xxxx', pageId: chon(trangCua[ai]), message: 'Bài ' + i, comment: rnd(2) ? 'BL ' + i : '', photos: [], when: rnd(2) ? Math.floor(Date.now() / 1000) + 700 + rnd(20000) : 0 }; gui.push({ ai, g }); goi('publish', g, tk[ai]); if (!rnd(3)) goi('publish', g, tk[ai]); }
+    else if (k < 6 && gui.length) { const x = chon(gui); goi('publish', x.g, tk[x.ai]); }
+    else if (k < 7) { const j = goi('jobs', {}, tk[ai]).data; if (j?.length) { const x = chon(j); goi(rnd(3) ? 'cancel' : 'retryComment', { id: x.id }, tk[ai]); } }
+    else if (k < 9) { viec++; chayNgam(); }
+    else { goi('publish', { requestId: 'trom' + h + '-' + i, pageId: '1003', message: 'TRỘM', when: 0 }, tk.B); }
+  }
+  GL.xen = null; GL.loi = []; for (let i = 0; i < 14; i++) { GL.lech += i < 9 ? 3000000 : 400000; viec++; chayNgam(); }      // mạng ổn lại, chờ mọi việc xong
+  const S = GL.S, bai = Object.entries(S.bai), jobs = S.sheet.jobs.map(x => JSON.parse(x[1])); soBai += bai.length;
+  const dau = {}; bai.forEach(([id, b]) => { const k = b.pid + b.message; if (dau[k]) sai('ĐĂNG TRÙNG ' + k); dau[k] = 1; if (b.cm.length > 1) sai('BÌNH LUẬN TRÙNG ' + id); if (b.message === 'TRỘM') sai('B ĐĂNG ĐƯỢC LÊN TRANG CỦA A'); });
+  const id = {}; jobs.forEach(j => { if (id[j.id]) sai('2 dòng cùng mã ' + j.id); id[j.id] = 1; const b = S.bai[j.post];
+    if (['sending', 'unknown', 'scheduled'].includes(j.st)) sai('KẸT ' + j.st + ' ' + j.err);
+    if (j.st === 'posted' && !b) sai('báo đã đăng mà không có bài'); if (j.st === 'canceled' && b) sai('báo đã xóa mà bài còn');
+    if (j.st === 'posted' && b && (b.pid !== j.pid || b.message !== j.msg)) sai('sai trang hoặc sai nội dung');
+    if (j.st === 'posted' && j.cm && j.cst === 'done' && b && b.cm[0] !== j.cm) sai('báo đã bình luận mà không có'); if (j.st === 'posted' && j.cst === 'wait') sai('KẸT bình luận');
+    if (j.st === 'error' && dau[j.pid + j.msg]) sai('báo lỗi nhưng bài đã lên ' + j.err); });
+  if (/EAA|github_pat|bimat/.test(JSON.stringify([S.sheet, S.issues, GL.mail]))) sai('LỘ MÃ BÍ MẬT');
+  if (GL.nhatKy.some(x => /EAA|bimat/.test(x.url))) sai('mã bí mật trong URL');
+}
+(async () => {
+  const het = _now() + giay * 1000;
+  while (_now() < het && loi.length < 12) { try { mot(hat++); } catch (e) { loi.push('hạt ' + (hat - 1) + ' VĂNG: ' + (e.stack || e.msg)); } luot++; if (luot % 20 === 0) { document.getElementById('kq').textContent = luot; await new Promise(x => setTimeout(x)); } }
+  const ra = `${luot} lượt, ${viec} thao tác, ${soBai} bài. LỖI ${loi.length}\n` + loi.map(x => 'HỎNG ' + x).join('\n') + '\nđếm ' + JSON.stringify(dem);
+  document.getElementById('kq').textContent = ra; fetch('/ngau_nhien.html', { method: 'POST', body: ra });
+})();
+</script>

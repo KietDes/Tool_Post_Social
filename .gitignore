@@ -1,0 +1,9 @@
+.claude/
+__pycache__/
+desktop.ini
+Thumbs.db
+*.tmp
+# không bao giờ đưa mã bí mật lên kho công khai
+*.env
+credentials*.json
+.clasp.json

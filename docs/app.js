@@ -1,0 +1,482 @@
+'use strict';
+(() => {
+const CF = window.TKUP, DEMO = !!CF.demo;
+const $ = (s, r = document) => r.querySelector(s);
+const app = $('#app'), lop = $('#lop');
+const kho = { get: k => { try { return JSON.parse(localStorage.getItem('tkup.' + k)); } catch { return null; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem('tkup.' + k) : localStorage.setItem('tkup.' + k, JSON.stringify(v)); } catch { /* máy hết chỗ hoặc chế độ riêng tư */ } } };
+const VN = { timeZone: 'Asia/Ho_Chi_Minh' };
+const gio = ms => new Date(ms).toLocaleString('vi-VN', { ...VN, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+
+/* ---------- Tạo phần tử (chữ luôn là chữ, không chèn HTML) ---------- */
+function h(tag, at = {}, ...con) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(at)) {
+    if (v == null || v === false) continue;
+    if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (k === 'class') e.className = v;
+    else if (k === 'value') e.value = v;
+    else e.setAttribute(k, v === true ? '' : v);
+  }
+  e.append(...con.flat().filter(c => c != null && c !== false));
+  return e;
+}
+const nut = (chu, fn, lop = '', them = {}) => h('button', { type: 'button', class: 'nut ' + lop, onclick: fn, 'data-ten': chu, ...them }, chu);
+/** Hình vẽ cố định của app (không bao giờ chứa dữ liệu người dùng). */
+const hinh = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content.firstElementChild; };
+const net = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
+const HINH = {
+  'Soạn bài': net('<path d="M4 20c1-4 2-5 4-7l8.5-8.5a2.1 2.1 0 0 1 3 3L11 16c-2 2-3 3-7 4z"/><path d="M14.5 6.5l3 3"/>'),
+  'Lịch': net('<rect x="3.5" y="5" width="17" height="15.5" rx="5"/><path d="M8 3v4M16 3v4M4 10.5h16M9 15l2 2 4-4"/>'),
+  'Tài khoản': net('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-4 3.500-6 7.500-6s6.900 2 7.500 6"/>'),
+  dong: net('<path d="M6 6l12 12M18 6L6 18"/>'),
+  tai: net('<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 3v4.500H16"/>'),
+  song: '<svg class="song" viewBox="0 0 375 100" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="gx" x1="0" x2="1" y2=".4"><stop stop-color="#00245C"/><stop offset=".4" stop-color="#003B8E"/><stop offset="1" stop-color="#1465DC"/></linearGradient><linearGradient id="gv" x1="0" x2="1"><stop stop-color="#FFC928" stop-opacity="0"/><stop offset=".45" stop-color="#FFC928"/><stop offset="1" stop-color="#FFA800"/></linearGradient></defs><path fill="url(#gv)" d="M0 0H375V80C300 104 235 100 165 88C100 77 50 78 0 92Z"/><path fill="url(#gx)" d="M0 0H375V73C300 99 235 95 165 84C100 74 50 76 0 90Z"/></svg>',
+  dai: '<svg class="dai" viewBox="0 0 440 210" preserveAspectRatio="none" aria-hidden="true"><defs><linearGradient id="d1" x1="0" x2="1"><stop stop-color="#1C7BF0" stop-opacity=".75"/><stop offset="1" stop-color="#0A84FF" stop-opacity=".25"/></linearGradient><linearGradient id="d2" x1="0" x2="1"><stop offset=".2" stop-color="#FFC928" stop-opacity="0"/><stop offset=".65" stop-color="#FFC928"/><stop offset="1" stop-color="#FFA800"/></linearGradient><linearGradient id="d3" x1="0" x2="1"><stop stop-color="#0A4FB5"/><stop offset="1" stop-color="#00245C"/></linearGradient></defs><path fill="url(#d1)" d="M-40 92C60 40 130 60 215 96S380 120 480 40V230H-40Z"/><path fill="url(#d2)" d="M-40 150C80 110 150 130 240 138S390 110 480 50V150C390 170 300 160 220 160S60 150-40 190Z"/><path fill="url(#d3)" d="M-40 140C70 100 150 128 235 146S390 140 480 92V230H-40Z"/></svg>',
+};
+/** Ô chữ tự cao theo nội dung. */
+const cao = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 3 + 'px'; };
+document.addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA') cao(e.target); });
+let hen; function bao(t) { $('#bao').textContent = t; clearTimeout(hen); hen = setTimeout(() => { $('#bao').textContent = ''; }, 5000); }
+
+/* ---------- Trạng thái ---------- */
+let phien = null, toi = null, man = 'Khởi động', viec = '', lich = null, loiLich = '';
+const vet = []; const ghi = s => { vet.push(new Date().toLocaleTimeString('vi-VN', VN) + ' ' + s); if (vet.length > 15) vet.shift(); };
+const moi = () => ({ id: crypto.randomUUID(), msg: '', cm: '', trang: [], hen: false, luc: '', rieng: {} });
+let bai = Object.assign(moi(), kho.get('nhap') || {}), anh = [], kq = {}, dangGui = false;
+const luuNhap = () => kho.set('nhap', bai);
+/** Sửa nội dung sau khi đã gửi = bài mới, để máy chủ không coi là gửi lại bài cũ. */
+function sua(k, v) {
+  bai[k] = v;
+  if (bai.daGui) {      // trang đã xong hoặc chưa rõ thì bỏ chọn, tránh đăng lại lần nữa
+    const bo = bai.trang.filter(id => kq[id] && kq[id].st !== 'error');
+    bai.trang = bai.trang.filter(id => !bo.includes(id));
+    bai.id = crypto.randomUUID(); bai.daGui = false; kq = {}; anh.forEach(a => { a.id = {}; });
+    document.querySelectorAll('.trang[data-id]').forEach(b => b.setAttribute('aria-pressed', String(bai.trang.includes(b.dataset.id))));
+    if (bo.length) bao('Đã bỏ chọn ' + bo.length + ' trang gửi rồi để tránh đăng trùng. Muốn đăng nội dung mới lên đó, hãy chọn lại.');
+  }
+  luuNhap();
+}
+
+/* ---------- Gọi máy chủ ---------- */
+class Loi extends Error { constructor(o) { super(o.msg); this.code = o.code; this.detail = o.detail || ''; } }
+async function goi(action, q = {}) {
+  let d;
+  try {
+    if (DEMO) d = await window.TKUP_DEMO.goi({ ...q, action, token: phien?.token });
+    else {
+      const r = await fetch(CF.api, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ ...q, action, token: phien?.token }), signal: AbortSignal.timeout?.(action === 'publish' ? 390000 : 120000) });
+      d = await r.json();
+    }
+  } catch (e) { throw new Loi({ code: 'MANG', msg: 'Không kết nối được máy chủ. Kiểm tra mạng rồi thử lại.', detail: String(e) }); }
+  if (d.ok) return d.data;
+  const e = new Loi(d);
+  if (d.code === 'AUTH' || d.code === 'FB_TOKEN') { quenPhien(); veDangNhap(d.msg); }
+  throw e;
+}
+
+/* ---------- PIN: phiên đăng nhập được mã hóa bằng PIN trên máy ---------- */
+const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u))), un64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+async function khoa(pin, muoi) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+  return crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: muoi, iterations: 310000 }, k, { name: 'AES-GCM', length: 256 }, false, ['encrypt', 'decrypt']);
+}
+async function catPhien(pin) {
+  const s = crypto.getRandomValues(new Uint8Array(16)), iv = crypto.getRandomValues(new Uint8Array(12));
+  const c = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await khoa(pin, s), new TextEncoder().encode(JSON.stringify(phien)));
+  kho.set('phien', { s: b64(s), iv: b64(iv), c: b64(c), sai: 0, e: phien.expires });
+}
+async function moPhien(pin) {
+  const p = kho.get('phien');
+  if (!p) return 0;
+  try {
+    const c = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: un64(p.iv) }, await khoa(pin, un64(p.s)), un64(p.c));
+    kho.set('phien', { ...p, sai: 0 });
+    return JSON.parse(new TextDecoder().decode(c));
+  } catch { p.sai++; kho.set('phien', p.sai >= 5 ? null : p); return 5 - p.sai; }
+}
+function quenPhien() { phien = null; toi = null; lich = null; kho.set('phien', null); }
+
+/* ---------- Màn hình cửa: đăng nhập, mã 6 số, PIN ---------- */
+function cua(ten, ...con) {
+  man = ten; ghi('Mở ' + ten); tabCu = -1;
+  app.replaceChildren(h('main', { class: 'cua' }, hinh(HINH.dai), h('img', { src: 'logo.svg', alt: 'TKUP' }), ...con));
+}
+function oSo(ten, dai, fn, kin) {
+  const i = h('input', { type: kin ? 'password' : 'text', inputmode: 'numeric', autocomplete: 'off', maxlength: dai, 'aria-label': ten, 'data-ten': ten });
+  i.addEventListener('input', () => { i.value = i.value.replace(/\D/g, ''); if (i.value.length === dai && !i.disabled) { i.disabled = true; fn(i.value, i); } });
+  setTimeout(() => i.focus(), 50);
+  return i;
+}
+function veDangNhap(loi) {
+  const cho = kho.get('cho');
+  const dungCho = cho && Date.now() - cho.t < 600000;
+  cua('Đăng nhập', h('h1', {}, 'TKUP Post'),
+    h('p', { class: 'goiy' }, 'Tài khoản Facebook quản lý trang nào, bạn sẽ thấy trang đó.'),
+    loi && h('p', { class: 'loi', role: 'alert' }, loi),
+    h('div', { style: 'margin-top:22px' }, nut('Đăng nhập bằng Facebook', batDau, 'vang rong')), h('p', {}),
+    dungCho && h('button', { class: 'lk', type: 'button', 'data-ten': 'Nhập mã 6 số', onclick: () => veMa() }, 'Tôi có mã 6 số'),
+    h('p', { class: 'goiy' }, 'Mật khẩu nhập trên trang của Facebook. TKUP Post không thấy và không lưu mật khẩu.'));
+}
+async function batDau(e) {
+  const b = e.currentTarget; b.disabled = true; viec = 'Đăng nhập';
+  if (!CF.api && !DEMO) { bao('App chưa được nối với máy chủ. Xem HUONG_DAN.md, bước 5.'); b.disabled = false; return; }
+  try {
+    const d = await goi('loginStart');
+    kho.set('cho', { state: d.state, secret: d.secret, t: Date.now() });
+    if (DEMO) return window.TKUP_DEMO.dangNhap(d);
+    if (new URL(d.url).hostname !== 'www.facebook.com') throw new Loi({ code: 'URL', msg: 'Địa chỉ đăng nhập không hợp lệ.' });
+    veMa(); location.assign(d.url);
+  } catch (x) { b.disabled = false; loiViec(x, 'Đăng nhập bằng Facebook'); }
+}
+function veMa(loi) {
+  cua('Nhập mã đăng nhập', h('h1', {}, 'Nhập mã 6 số'),
+    h('p', { class: 'goiy' }, 'Sau khi đồng ý trên Facebook, nếu trang đó hiện mã 6 số thì gõ mã vào đây.'),
+    oSo('Mã 6 số', 6, async (v, i) => {
+      i.disabled = true; const c = kho.get('cho') || {};
+      try { const d = await goi('loginClaim', { state: c.state, secret: c.secret, code6: v }); phien = d.session; kho.set('cho', null); veTaoPin(); }
+      catch (x) { veMa(x.message); if (x.code !== 'CODE') loiViec(x, 'Mã 6 số'); }
+    }),
+    loi && h('p', { class: 'loi', role: 'alert' }, loi),
+    h('button', { class: 'lk', type: 'button', onclick: () => veDangNhap() }, 'Quay lại'));
+}
+async function veTuFacebook(q) {
+  history.replaceState(null, '', location.pathname + (DEMO ? '?demo=1' : ''));
+  if (q.get('error')) return veDangNhap('Bạn đã hủy đăng nhập trên Facebook.');
+  cua('Hoàn tất đăng nhập', h('h1', {}, 'Đang lấy danh sách trang'), h('p', { class: 'goiy' }, 'Việc này mất vài giây.'));
+  const c = kho.get('cho'), cung = c && c.state === q.get('state');
+  try {
+    const d = await goi('loginFinish', { code: q.get('code'), state: q.get('state'), secret: cung ? c.secret : '' });
+    if (d.session) { phien = d.session; kho.set('cho', null); return veTaoPin(); }
+    cua('Mã 6 số', h('h1', {}, 'Mã của bạn'), h('p', { class: 'ma' }, d.code6),
+      h('p', {}, 'Mở lại app TKUP Post trên màn hình chính và gõ mã này. Mã dùng được trong 10 phút.'),
+      h('p', { class: 'goiy' }, 'Chỉ gõ mã vào app của chính bạn. Không gửi mã cho ai, kể cả người vừa gửi bạn đường link.'));
+  } catch (x) { veDangNhap(x.message); loiViec(x, 'Hoàn tất đăng nhập'); }
+}
+function veTaoPin(truoc, loi) {
+  cua(truoc ? 'Nhập lại PIN' : 'Tạo PIN', h('h1', {}, truoc ? 'Nhập lại mã PIN' : 'Tạo mã PIN 6 số'),
+    h('p', { class: 'goiy' }, 'PIN dùng để mở app trên máy này trong 30 ngày.'),
+    oSo('Mã PIN', 6, async v => {
+      if (!truoc) return veTaoPin(v);
+      if (v !== truoc) return veTaoPin(null, 'Hai lần nhập chưa giống nhau. Hãy tạo lại.');
+      if (!phien) return veDangNhap('Phiên đăng nhập chưa xong. Hãy đăng nhập lại.');
+      await catPhien(v); vao();
+    }, true),
+    loi && h('p', { class: 'loi', role: 'alert' }, loi));
+}
+function vePin(loi) {
+  cua('Mở khóa PIN', h('h1', {}, 'Nhập mã PIN'),
+    oSo('Mã PIN', 6, async (v, i) => {
+      i.disabled = true; const r = await moPhien(v);
+      if (typeof r === 'object') { phien = r; return vao(); }
+      if (r <= 0) return veDangNhap('Sai PIN 5 lần nên app đã đăng xuất. Đăng nhập lại Facebook để tạo PIN mới.');
+      vePin('PIN chưa đúng. Còn ' + r + ' lần thử.');
+    }, true),
+    loi && h('p', { class: 'loi', role: 'alert' }, loi),
+    h('button', { class: 'lk', type: 'button', onclick: () => { if (confirm('Đăng nhập lại Facebook để tạo PIN mới?')) { quenPhien(); veDangNhap(); } } }, 'Quên PIN'));
+}
+async function vao() {
+  cua('Tải trang', h('h1', {}, 'Đang mở'));
+  try {
+    toi = await goi('me');
+    // App bị tắt giữa lúc gửi: lấy lại kết quả từng trang của đúng bài nháp này.
+    if (bai.daGui) for (const j of await goi('jobs')) if (j.id === bai.id + '_' + j.pageId) kq[j.pageId] = dat(TT[j.st] ? (j.st === 'sending' ? 'unknown' : j.st) : 'error', { link: j.link, loi: j.err });
+    bai.trang = bai.trang.filter(id => toi.pages.some(p => p.id === id && p.canPost)); veSoan(); guiCho();
+    if (Object.keys(kq).length) { bao('Bài này đang gửi dở. Bấm Kiểm tra từng trang để xem.'); } else if (bai.soAnh && !anh.length) bao('Nháp trước có ' + bai.soAnh + ' ảnh. Hãy chọn lại ảnh.');
+  }
+  catch (x) { if (phien) { cua('Lỗi kết nối', h('h1', {}, 'Chưa mở được'), h('p', { class: 'loi' }, x.message), nut('Thử lại', vao, 'vang rong')); } }
+}
+
+/* ---------- Khung chính ---------- */
+let tabCu = -1;
+function khung(ten, muc, ...con) {
+  const moi = man !== ten; man = ten; if (moi) ghi('Mở ' + ten);
+  const so = ['Soạn bài', 'Lịch', 'Tài khoản'].indexOf(muc), vet = h('span', { class: 'vet', style: '--i:' + (tabCu < 0 ? so : tabCu) });
+  const tab = (t, fn) => h('button', { type: 'button', class: 'tab', 'data-ten': 'Tab ' + t, 'aria-current': t === muc && 'page', disabled: dangGui, onclick: fn }, hinh(HINH[t]), t);
+  app.replaceChildren(
+    h('header', { class: 'dau' }, hinh(HINH.song), h('img', { src: 'logo.svg', alt: '' }), h('div', {}, h('h1', {}, ten), h('small', {}, (DEMO ? 'BẢN MẪU, KHÔNG ĐĂNG THẬT · ' : '') + toi.name))),
+    h('main', { class: 'than' + (moi ? ' vao' : '') }, ...con),
+    h('div', { class: 'day' }, h('nav', { 'aria-label': 'Mục chính' }, vet, tab('Soạn bài', veSoan), tab('Lịch', () => veLich(true)), tab('Tài khoản', veTk))));
+  app.querySelectorAll('textarea').forEach(cao);
+  if (moi) scrollTo(0, 0);
+  if (tabCu !== so) requestAnimationFrame(() => vet.style.setProperty('--i', so));
+  tabCu = so;
+}
+const the = (...c) => h('section', { class: 'the' }, ...c);
+
+/* ---------- Soạn bài ---------- */
+function veSoan() {
+  viec = 'Soạn bài';
+  const luoi = h('div', { class: 'anh' });
+  const veAnh = () => luoi.replaceChildren(...anh.map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) }),
+    h('button', { type: 'button', 'aria-label': 'Bỏ ảnh ' + (i + 1), 'data-ten': 'Bỏ ảnh', onclick: () => { URL.revokeObjectURL(a.url); anh.splice(i, 1); sua('soAnh', anh.length); veAnh(); } }, h('span', {}, '×')))));
+  veAnh();
+  const nhacAnh = bai.soAnh && !anh.length ? h('p', { class: 'goiy' }, 'Nháp trước có ' + bai.soAnh + ' ảnh, cần chọn lại. ', nut('Đăng không ảnh', e => { sua('soAnh', 0); e.currentTarget.parentNode.remove(); }, 'phu nho')) : null;
+  const chonAnh = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => {
+    const chonLai = bai.daGui && bai.soAnh && !anh.length;      // mở lại app rồi chọn lại ảnh cũ: vẫn là bài đang gửi dở
+    for (const f of [...e.target.files]) {
+      if (anh.length >= 30) { bao('Mỗi bài tối đa 30 ảnh.'); break; }
+      try { const b = await nhoAnh(f, 2048, 3.6e6); anh.push({ b, url: URL.createObjectURL(b), id: {} }); veAnh(); }
+      catch { bao('Không đọc được ảnh ' + f.name + '. Hãy đổi sang JPG.'); }
+    }
+    if (chonLai) { bai.soAnh = anh.length; luuNhap(); } else sua('soAnh', anh.length);
+    e.target.value = '';
+  } });
+  const docLuc = () => bai.luc ? 'Bài sẽ lên lúc ' + gio(Date.parse(bai.luc + ':00+07:00')) : '';
+  const lucDoc = h('p', { style: 'margin:10px 0 0;font-weight:700', 'aria-live': 'polite' }, docLuc());
+  const lucO = h('input', { type: 'datetime-local', id: 'luc', 'data-ten': 'Giờ hẹn', value: bai.luc, onchange: e => { sua('luc', e.target.value); lucDoc.textContent = docLuc(); } });
+  const lucKhoi = h('div', { hidden: !bai.hen }, h('label', { class: 'nhan', for: 'luc' }, 'Giờ đăng (giờ Việt Nam)'), lucO, lucDoc, h('p', { class: 'goiy' }, 'Từ 12 phút đến 29 ngày kể từ bây giờ.'));
+  const che = (t, v) => h('button', { type: 'button', 'data-ten': t, 'aria-pressed': String(bai.hen === v), onclick: e => { sua('hen', v); lucKhoi.hidden = !v; [...e.currentTarget.parentNode.children].forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } }, t);
+  khung('Soạn bài', 'Soạn bài',
+    the(h('label', { class: 'nhan', for: 'msg' }, 'Nội dung'),
+      h('textarea', { id: 'msg', 'data-ten': 'Ô nội dung', placeholder: 'Dán hoặc viết nội dung bài', oninput: e => { bai.rieng = {}; sua('msg', e.target.value); } }, bai.msg),
+      luoi, nhacAnh, chonAnh, h('div', { style: 'margin-top:12px' }, nut('Thêm ảnh', () => chonAnh.click(), 'phu rong'))),
+    the(h('label', { class: 'nhan', for: 'cm' }, 'Bình luận đầu tiên'),
+      h('textarea', { id: 'cm', class: 'ngan', 'data-ten': 'Ô bình luận', placeholder: 'Link đăng ký, thông tin liên hệ. Để trống nếu không cần.', oninput: e => { bai.rieng = {}; sua('cm', e.target.value); } }, bai.cm)),
+    the(h('h2', {}, 'Đăng lên trang'), ...(toi.pages.length ? toi.pages.map(nutTrang) : [h('p', {}, 'Tài khoản này chưa có trang nào. Vào Tài khoản, bấm Tải lại danh sách trang, hoặc đăng nhập lại và chọn đủ trang.')])),
+    the(h('h2', {}, 'Thời gian'), h('div', { class: 'chon' }, che('Đăng ngay', false), che('Hẹn lịch', true)), lucKhoi),
+    nut('Kiểm tra từng trang', () => { const l = loiSoan(); l ? bao(l) : veKiem(); }, 'rong'));
+}
+function nutTrang(p) {
+  const co = () => bai.trang.includes(p.id);
+  const note = !p.canPost ? 'Bạn chưa có quyền đăng bài' : !p.canComment ? 'Đăng được, chưa có quyền bình luận' : '';
+  return h('button', { type: 'button', class: 'trang', 'data-id': p.id, 'data-ten': 'Chọn trang', disabled: !p.canPost, 'aria-pressed': String(co()), onclick: e => {
+    bai.trang = co() ? bai.trang.filter(x => x !== p.id) : [...bai.trang, p.id]; luuNhap(); e.currentTarget.setAttribute('aria-pressed', String(co()));
+  } }, h('span', { class: 'o', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, p.name), note && h('small', {}, note)));
+}
+const lucMs = () => bai.hen && bai.luc ? Date.parse(bai.luc + ':00+07:00') : 0;
+function loiSoan() {
+  if (!bai.msg.trim() && !anh.length) return 'Hãy nhập nội dung hoặc thêm ảnh.';
+  if (!bai.trang.length) return 'Hãy chọn ít nhất một trang.';
+  if (bai.hen) { const t = lucMs(); if (!t) return 'Hãy chọn giờ đăng.'; if (t < Date.now() + 720000) return 'Giờ hẹn phải cách bây giờ hơn 12 phút.'; if (t > Date.now() + 29 * 864e5) return 'Chỉ hẹn được trong 29 ngày tới.'; }
+  return '';
+}
+async function nhoAnh(f, canh, toiDa) {
+  const url = URL.createObjectURL(f);
+  try {
+    const im = new Image(); im.src = url; await im.decode();
+    const k = Math.min(1, canh / Math.max(im.naturalWidth, im.naturalHeight)), c = document.createElement('canvas');
+    c.width = Math.round(im.naturalWidth * k); c.height = Math.round(im.naturalHeight * k);
+    const x = c.getContext('2d'); x.fillStyle = '#fff'; x.fillRect(0, 0, c.width, c.height); x.imageSmoothingQuality = 'high'; x.drawImage(im, 0, 0, c.width, c.height);
+    try { for (const q of [.92, .85, .75, .6]) { const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); if (b && b.size <= toiDa) return b; } }
+    finally { c.width = c.height = 0; }      // trả bộ nhớ ngay, iPhone có ít
+    throw new Error('Ảnh quá lớn');
+  } finally { URL.revokeObjectURL(url); }
+}
+const doc64 = b => new Promise((r, j) => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.onerror = j; f.readAsDataURL(b); });
+
+/* ---------- Kiểm tra từng trang và gửi ---------- */
+const noiDung = id => ({ msg: bai.msg, cm: bai.cm, ...bai.rieng[id] });
+const thieu = t => /\[\s*CẦN BỔ SUNG/i.test(t.normalize('NFC'));
+const xong = id => ['posted', 'scheduled', 'canceled'].includes(kq[id]?.st);
+function veKiem() {
+  viec = (bai.hen ? 'Hẹn lịch' : 'Đăng ngay') + ' bài ' + (anh.length ? anh.length + ' ảnh' : 'chữ') + ' lên ' + bai.trang.length + ' trang';
+  const ds = toi.pages.filter(p => bai.trang.includes(p.id)), con = ds.filter(p => !xong(p.id));
+  const loiO = {};
+  const kiemLai = () => { let hong = false; for (const p of con) { const n = noiDung(p.id), l = thieu(n.msg + n.cm) ? 'Còn chỗ [CẦN BỔ SUNG]. Điền đủ rồi mới đăng được.' : n.cm.trim() && !p.canComment ? 'Trang này chưa cho bạn quyền bình luận. Hãy xóa bình luận ở đây.' : !n.msg.trim() && !anh.length ? 'Trang này chưa có nội dung.' : ''; loiO[p.id].textContent = l; if (l) hong = true; } gui.disabled = hong || dangGui; };
+  const daThu = Object.keys(kq).length > 0;
+  const gui = nut(daThu ? 'Gửi lại trang lỗi' : (bai.hen ? 'Hẹn lịch ' : 'Đăng ngay ') + ds.length + ' trang', () => guiHet(con), 'vang rong', { 'data-ten': daThu ? 'Gửi lại' : bai.hen ? 'Hẹn lịch' : 'Đăng ngay' });
+  khung('Kiểm tra', 'Soạn bài',
+    the(h('h2', {}, bai.hen ? 'Hẹn lịch' : 'Đăng ngay'), h('p', {}, bai.hen ? gio(lucMs()) : 'Bài lên trang ngay sau khi bạn xác nhận.'), h('p', { style: 'margin:0' }, 'Trang: ' + ds.map(p => p.name).join(', '))),
+    ...ds.map(p => {
+      const n = noiDung(p.id), r = kq[p.id], khoaO = xong(p.id) || dangGui || (r && r.st === 'unknown');
+      const o = (k, ten, l) => [h('label', { class: 'nhan', style: 'margin-top:12px', for: k + p.id }, ten), h('textarea', { id: k + p.id, class: l, 'data-ten': ten, readonly: khoaO, oninput: e => { bai.rieng[p.id] = { ...bai.rieng[p.id], [k]: e.target.value }; luuNhap(); kiemLai(); } }, n[k])];
+      loiO[p.id] = h('p', { class: 'loi', role: 'alert' });
+      return the(h('div', { class: 'tren' }, h('h3', {}, p.name), r && h('span', { class: 'tt ' + r.lop }, r.chu)),
+        r?.loi && h('p', { class: 'loi' }, r.loi), ...o('msg', 'Nội dung', ''),
+        anh.length > 0 && h('div', { class: 'anh' }, anh.map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) })))),
+        ...o('cm', 'Bình luận đầu tiên', 'ngan'), loiO[p.id],
+        r?.link && r.st === 'posted' && h('a', { class: 'nut phu nho', style: 'margin-top:10px', href: r.link, target: '_blank', rel: 'noopener' }, 'Mở bài trên Facebook'));
+    }),
+    h('div', { class: 'hang' }, con.length ? [nut('Sửa bài', veSoan, 'phu', { disabled: dangGui }), gui] : [nut('Soạn bài mới', baiMoi, ''), nut('Xem lịch', () => { baiMoi(); veLich(true); }, 'phu')]));
+  kiemLai();
+}
+function baiMoi() { anh.forEach(a => URL.revokeObjectURL(a.url)); anh = []; kq = {}; bai = moi(); luuNhap(); veSoan(); }
+
+const TT = { posted: ['Đã đăng', 'ok'], scheduled: ['Đã hẹn lịch', ''], canceled: ['Đã xóa lịch', 'tat'], sending: ['Đang gửi', 'cho'], unknown: ['Cần kiểm tra lại', 'cho'], error: ['Bị lỗi', 'hong'] };
+const dat = (st, them) => ({ st, chu: TT[st][0], lop: TT[st][1], ...them });
+/** Tải 3 ảnh một lúc cho nhanh, giữ đúng thứ tự; ảnh lỗi mạng thì tự thử lại 1 lần. */
+async function taiAnh(p, tien) {
+  let i = 0, xongA = 0;
+  const tho = async () => {
+    while (i < anh.length) {
+      const a = anh[i++];
+      if (!a.id[p.id]) {
+        const q = { pageId: p.id, scheduled: bai.hen, data: await doc64(a.b) };
+        a.id[p.id] = (await goi('uploadPhoto', q).catch(x => { if (['MANG', 'NET'].includes(x.code)) return goi('uploadPhoto', q); throw x; })).id;
+      }
+      tien('đã tải ' + (++xongA) + '/' + anh.length + ' ảnh');
+    }
+  };
+  try { await Promise.all([tho(), tho(), tho()]); }
+  catch (x) { i = anh.length; if (['MANG', 'NET', 'SERVER'].includes(x.code)) throw new Loi({ code: 'ANH', msg: 'Chưa tải được ảnh do mạng yếu, bài chưa đăng. Hãy gửi lại.', detail: x.detail }); throw x; }
+  return anh.map(a => a.id[p.id]);
+}
+/** Giữ màn hình sáng khi đang gửi, để điện thoại không tự khóa và ngắt mạng. */
+let den = null;
+async function giuSang() { try { den = await navigator.wakeLock?.request('screen'); } catch { den = null; } }
+function thaSang() { den?.release?.().catch(() => {}); den = null; }
+async function guiHet(ds) {
+  if (dangGui) return;
+  if (bai.soAnh && !anh.length) return bao('Bài này có ' + bai.soAnh + ' ảnh nhưng app đã mở lại. Bấm Sửa bài để chọn lại ảnh.');
+  if (lucMs() && lucMs() < Date.now() + 660000) return bao('Giờ hẹn đã quá sát. Hãy bấm Sửa bài để chọn giờ khác.');
+  if (!Object.keys(kq).length && !confirm((bai.hen ? 'Hẹn lịch ' + gio(lucMs()) : 'Đăng ngay') + ' lên:\n' + ds.map(p => '• ' + p.name).join('\n'))) return;
+  dangGui = true; bai.daGui = true; luuNhap();
+  await giuSang();
+  for (const [i, p] of ds.entries()) {
+    const n = noiDung(p.id); kq[p.id] = dat('sending'); veKiem(); ghi('Gửi 1 trang');
+    const tien = t => { $('#bao').textContent = 'Trang ' + (i + 1) + '/' + ds.length + ': ' + t + '. Giữ app mở.'; clearTimeout(hen); };
+    try {
+      const ids = await taiAnh(p, tien);
+      tien(bai.hen ? 'đang hẹn lịch' : 'đang đăng');
+      const r = await goi('publish', { requestId: bai.id, pageId: p.id, message: n.msg, comment: n.cm, photos: ids, when: Math.floor(lucMs() / 1000) });
+      if (r.msg !== n.msg.trim() || r.cm !== n.cm.trim()) bai.rieng[p.id] = { msg: r.msg, cm: r.cm };      // bài lên từ lần gửi trước: hiện đúng nội dung đã lên
+      kq[p.id] = dat(r.st, { link: r.link, loi: r.st === 'posted' && n.cm.trim() && r.cst !== 'done' ? 'Bài đã lên. Bình luận chưa gửi được, máy chủ sẽ tự gửi lại.' : '' });
+    } catch (x) {
+      if (!phien) { dangGui = false; thaSang(); return; }
+      // Mất mạng giữa chừng: bài có thể đã lên -> gửi lại cùng mã bài, máy chủ tự nhận ra.
+      kq[p.id] = dat(['UNKNOWN', 'BUSY', 'MANG', 'SERVER', 'NET'].includes(x.code) ? 'unknown' : 'error', { loi: x.message });
+      if (x.code === 'FB') anh.forEach(a => { delete a.id[p.id]; });      // lần sau tải ảnh lại từ đầu
+      loiViec(x, bai.hen ? 'Hẹn lịch' : 'Đăng ngay', p.name, true);
+    }
+  }
+  dangGui = false; thaSang(); lich = null; luuNhap(); veKiem();
+  const hong = ds.filter(p => !xong(p.id)).length;
+  bao(hong ? hong + ' trang chưa xong. Xem lý do rồi bấm gửi lại.' : bai.hen ? 'Đã hẹn lịch xong.' : 'Đã đăng xong.');
+}
+
+/* ---------- Lịch ---------- */
+async function veLich(tai) {
+  viec = 'Xem lịch';
+  khung('Lịch', 'Lịch', h('div', { class: 'tren', style: 'margin-bottom:12px' }, h('h2', { style: 'margin:0' }, 'Bài đã gửi'), h('button', { type: 'button', class: 'tron', 'aria-label': 'Tải lại', 'data-ten': 'Tải lại lịch', onclick: () => veLich(true) }, hinh(HINH.tai))),
+    loiLich && h('p', { class: 'loi' }, loiLich),
+    ...(lich ? lich.length ? lich.map(theBai) : [the(h('p', { style: 'margin:0' }, 'Chưa có bài nào. Bài bạn đăng hoặc hẹn sẽ hiện ở đây.'))] : [h('p', {}, 'Đang tải')]));
+  if (!tai) return;
+  try { lich = await goi('jobs'); loiLich = ''; } catch (x) { if (!phien) return; loiLich = x.message; lich = lich || []; }
+  if (man === 'Lịch') veLich(false);
+}
+function theBai(j) {
+  const [chu, l] = TT[j.st] || [j.st, ''];
+  const cm = { wait: j.st === 'scheduled' ? 'Bình luận sẽ gửi sau khi bài lên vài phút' : 'Bình luận đang chờ gửi', done: 'Đã gửi bình luận', fail: 'Bình luận chưa gửi được' }[['posted', 'scheduled'].includes(j.st) && j.cst];
+  return the(h('div', { class: 'tren' }, h('h3', {}, j.page), h('span', { class: 'tt ' + l }, chu)),
+    h('p', { class: 'goiy' }, (j.when ? 'Hẹn ' + gio(j.when * 1000) : gio(j.created)) + (j.photos ? ' · ' + j.photos + ' ảnh' : '') + ' · ' + j.by),
+    h('p', { class: 'bai' }, j.msg.length > 220 ? j.msg.slice(0, 220) + '…' : j.msg),
+    cm && h('p', { class: 'goiy' }, cm), (j.err || j.cerr) && h('p', { class: 'loi' }, j.err || j.cerr), j.cancelBy && h('p', { class: 'goiy' }, 'Người xóa: ' + j.cancelBy),
+    h('div', { class: 'hang', style: 'margin-top:12px' },
+      j.st === 'scheduled' && nut('Xóa lịch', e => xoaLich(j, e.currentTarget), 'xoa nho'),
+      j.st === 'posted' && j.link && h('a', { class: 'nut phu nho', href: j.link, target: '_blank', rel: 'noopener' }, 'Mở bài'),
+      j.st === 'posted' && j.cst === 'fail' && nut('Gửi lại bình luận', async e => { e.currentTarget.disabled = true; try { await goi('retryComment', { id: j.id }); } catch (x) { loiViec(x, 'Gửi lại bình luận', j.page); } if (phien) veLich(true); }, 'nho')));
+}
+async function xoaLich(j, b) {
+  if (!confirm('Xóa lịch đăng này trên trang ' + j.page + '?\nNội dung chữ được đưa lại vào ô soạn bài, ảnh cần chọn lại.')) return;
+  b.disabled = true; viec = 'Xóa lịch';
+  try {
+    await goi('cancel', { id: j.id });
+    if (!bai.msg.trim() && !anh.length) { bai = { ...moi(), msg: j.msg, cm: j.cm, trang: [j.pageId], hen: true }; kq = {}; luuNhap(); bao('Đã xóa lịch. Nội dung đang ở mục Soạn bài.'); }
+    else bao('Đã xóa lịch.');
+  } catch (x) { loiViec(x, 'Xóa lịch', j.page); }
+  if (phien) veLich(true);
+}
+
+/* ---------- Tài khoản ---------- */
+function veTk() {
+  viec = 'Quản lý tài khoản';
+  khung('Tài khoản', 'Tài khoản',
+    the(h('h2', {}, toi.name), h('p', { style: 'margin:0' }, 'Tự đăng xuất: ' + gio(toi.expires))),
+    the(h('h2', {}, toi.pages.length + ' trang quản lý'), ...toi.pages.map(p => h('p', {}, p.name)),
+      nut('Tải lại danh sách trang', async e => { e.currentTarget.disabled = true; try { toi = await goi('me', { fresh: true }); bao('Đã cập nhật danh sách trang.'); } catch (x) { loiViec(x, 'Tải lại danh sách trang'); } if (phien) veTk(); }, 'phu rong')),
+    the(h('p', {}, 'Bài đã hẹn vẫn đăng và vẫn có bình luận sau khi bạn đăng xuất.'),
+      h('div', { class: 'hang' }, nut('Đăng xuất máy này', () => ra('logout'), 'phu'), nut('Đăng xuất mọi máy', () => ra('logoutAll'), 'xoa'))),
+    h('p', { class: 'goiy' }, 'Phiên bản ' + CF.ver));
+}
+async function ra(a) {
+  if (!confirm('Đăng xuất?')) return;
+  try { await goi(a); } catch (x) { if (phien && a === 'logoutAll') return loiViec(x, 'Đăng xuất mọi máy'); }
+  quenPhien(); anh = []; kq = {}; bai = moi(); kho.set('nhap', null); veDangNhap();
+}
+
+/* ---------- Bong bóng góp ý + tự ghi lỗi ---------- */
+const mayTinh = () => navigator.userAgent.slice(0, 250) + ' | ' + innerWidth + 'x' + innerHeight + (matchMedia('(display-mode: standalone)').matches ? ' | app' : ' | trình duyệt');
+const boiCanh = () => ({ screen: man, job: viec, time: new Date().toLocaleString('vi-VN', VN), ver: CF.ver, device: mayTinh(), crumbs: [...vet] });
+async function guiGopY(f) {
+  try { await goi('feedback', f); return true; }
+  catch (x) { if (x.code === 'MANG' || x.code === 'SERVER') { const { shot, ...nho } = f; kho.set('gopy', [...(kho.get('gopy') || []), nho].slice(-20)); } return false; }
+}
+async function guiCho() { const q = kho.get('gopy') || []; kho.set('gopy', null); for (const f of q) await guiGopY(f); }
+addEventListener('online', guiCho);
+/** Lỗi do người dùng (thiếu nội dung, sai mã...) thì không ghi. */
+function loiViec(x, viTri, trang = '', imLang) {
+  if (!imLang) bao(x.message);
+  ghi('Lỗi: ' + (x.code || 'APP'));
+  if (['AUTH', 'CODE', 'BUSY', 'TIME', 'MISSING', 'EMPTY', 'LIMIT', 'LIVE'].includes(x.code)) return;
+  guiGopY({ ...boiCanh(), auto: true, target: viTri, page: trang, error: (x.code || 'APP') + ': ' + x.message + (x.detail ? ' — ' + x.detail : '') });
+}
+let soLoi = 0;
+const loiApp = m => { if (soLoi++ < 5) guiGopY({ ...boiCanh(), auto: true, target: 'Mã nguồn app', error: String(m).slice(0, 500) }); };
+addEventListener('error', e => { if (e.message) loiApp(e.message + ' @' + (e.filename || '').split('/').pop() + ':' + e.lineno); });
+addEventListener('unhandledrejection', e => loiApp(e.reason?.stack || e.reason));
+document.addEventListener('click', e => { const t = e.target.closest?.('[data-ten]'); if (t && !t.closest('#lop')) ghi('Bấm ' + t.dataset.ten); }, true);
+
+function dongLop() { lop.replaceChildren(); $('#bong').hidden = false; }
+function moGopY(f = { kind: 'Báo lỗi', desc: '', target: '', shot: null }) {
+  const bc = f.bc || (f.bc = boiCanh()); $('#bong').hidden = true; $('#bao').textContent = '';
+  const loai = ['Báo lỗi', 'Góp ý', 'Muốn thêm'].map(t => h('button', { type: 'button', 'aria-pressed': String(f.kind === t), onclick: () => { f.kind = t; moGopY(f); } }, t));
+  const file = h('input', { type: 'file', accept: 'image/*', hidden: true, onchange: async e => { try { f.shot = await nhoAnh(e.target.files[0], 1400, 1e6); } catch { bao('Không đọc được ảnh này.'); } moGopY(f); } });
+  const dong = (a, b) => b ? [h('dt', {}, a), h('dd', {}, b)] : [];
+  const gui = nut('Gửi góp ý', async () => {
+    if (!f.desc.trim()) return bao('Hãy ghi vài chữ mô tả.');
+    gui.disabled = true;
+    const ok = await guiGopY({ ...bc, kind: f.kind, desc: f.desc, target: f.target, shot: f.shot ? await doc64(f.shot) : '' });
+    dongLop(); bao(ok ? 'Đã nhận góp ý. Cảm ơn bạn.' : 'Chưa gửi được. App giữ lại phần chữ và gửi sau khi có mạng.');
+  });
+  const moi = !lop.querySelector('.man') && !f.daMo; f.daMo = true;
+  const tam = h('div', { class: 'tam' + (moi ? ' moi' : ''), role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Góp ý', onkeydown: e => { if (e.key === 'Escape') dongLop(); } },
+    h('div', { class: 'tren' }, h('h2', {}, 'Góp ý cho TKUP Post'), h('button', { type: 'button', class: 'tron', 'aria-label': 'Đóng', onclick: dongLop }, hinh(HINH.dong))),
+    h('div', { class: 'chon', style: 'margin-bottom:0' }, loai),
+    h('div', {}, h('label', { class: 'nhan', for: 'gy' }, 'Bạn gặp chuyện gì?'), h('textarea', { id: 'gy', class: 'ngan', oninput: e => { f.desc = e.target.value; } }, f.desc)),
+    h('div', { class: 'hang' }, nut(f.target ? 'Chỉ lại vị trí' : 'Chỉ vị trí', () => chiViTri(f), 'phu nho'), nut(f.shot ? 'Đổi ảnh' : 'Kèm ảnh chụp', () => file.click(), 'phu nho'), file),
+    h('details', { open: !!(f.target || f.shot) }, h('summary', {}, 'Thông tin gửi kèm'), h('dl', {}, ...dong('Màn hình', bc.screen), ...dong('Vị trí', f.target), ...dong('Giờ', bc.time), ...dong('Công việc', bc.job), ...dong('Ảnh', f.shot && 'Có 1 ảnh'), ...dong('Phiên bản', bc.ver), ...dong('Thiết bị', bc.device), ...dong('Thao tác', bc.crumbs.slice(-6).join(' → ')))),
+    gui);
+  gui.classList.add('rong');
+  lop.replaceChildren(h('div', { class: 'man' + (moi ? ' moi' : ''), onclick: e => { if (e.target === e.currentTarget) dongLop(); } }, tam)); $('#gy').focus();
+}
+function chiViTri(f) {
+  const phu = h('div', { class: 'chi', onclick: e => {
+    phu.remove(); const t = document.elementFromPoint(e.clientX, e.clientY), g = t?.closest('[data-ten]');
+    const ten = g ? g.dataset.ten : t?.closest('.the')?.querySelector('h2,h3,.nhan')?.textContent || t?.tagName.toLowerCase() || '';
+    f.target = ten + ' (' + Math.round(e.clientX / innerWidth * 100) + '% ngang, ' + Math.round(e.clientY / innerHeight * 100) + '% dọc)'; moGopY(f);
+  } }, h('p', {}, 'Chạm vào chỗ bị lỗi'));
+  lop.replaceChildren(phu);
+}
+function bongBong() {
+  const p = kho.get('bong') || { x: 1, y: 1 };
+  const b = h('button', { id: 'bong', type: 'button', 'aria-label': 'Góp ý hoặc báo lỗi' });
+  b.append(hinh(net('<path d="M12 4c5 0 8.500 3 8.500 7s-3.500 7-8.500 7c-1 0-2-.1-2.900-.4L5 20l.8-3.600C4.300 15 3.500 13.200 3.500 11 3.500 7 7 4 12 4z"/><path d="M8.500 11h.01M12 11h.01M15.500 11h.01"/>')));
+  const dat = () => { b.style.left = 8 + p.x * (innerWidth - 70) + 'px'; b.style.top = 70 + p.y * (innerHeight - 232) + 'px'; };
+  let bd = null, keo = false; const kep = v => Math.min(1, Math.max(0, v));
+  b.addEventListener('pointerdown', e => { bd = [e.clientX, e.clientY]; keo = false; b.setPointerCapture(e.pointerId); });
+  b.addEventListener('pointermove', e => { if (!bd) return; if (Math.hypot(e.clientX - bd[0], e.clientY - bd[1]) > 8) keo = true; if (keo) { p.x = kep((e.clientX - 35) / (innerWidth - 70)); p.y = kep((e.clientY - 98) / (innerHeight - 232)); dat(); } });
+  b.addEventListener('pointerup', () => { bd = null; if (keo) { p.x = p.x < .5 ? 0 : 1; dat(); kho.set('bong', p); } });
+  b.addEventListener('click', () => { if (!keo) moGopY(); keo = false; });
+  addEventListener('resize', dat); dat(); document.body.append(b);
+}
+
+/* ---------- Khởi động ---------- */
+if (window.top !== window.self && !DEMO) { document.body.textContent = 'Hãy mở TKUP Post trực tiếp.'; return; }   // chống nhúng app vào trang giả
+let an = 0;
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) an = Date.now();
+  else if (dangGui) giuSang();
+  else if (phien && kho.get('phien') && !dangGui && Date.now() - an > 300000) { phien = null; lop.replaceChildren(); $('#bong').hidden = false; vePin(); }
+});
+addEventListener('beforeunload', e => { if (dangGui) e.preventDefault(); });
+bongBong();
+// Phông chữ tải sau, mạng yếu thì app vẫn mở ngay bằng phông của máy.
+document.head.append(h('link', { rel: 'stylesheet', href: 'https://fonts.googleapis.com/css2?family=Montserrat:wght@600;700;800&family=Roboto:wght@400;500;700&display=swap' }));
+const q = new URLSearchParams(location.search), p = kho.get('phien'), cho = kho.get('cho');
+if (q.get('state') && (q.get('code') || q.get('error'))) veTuFacebook(q);
+else if (p && p.e > Date.now()) vePin();
+else if (cho && Date.now() - cho.t < 600000) veMa();
+else { kho.set('phien', null); veDangNhap(p && 'Đã đủ 30 ngày. Hãy đăng nhập lại Facebook.'); }
+if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
+})();
