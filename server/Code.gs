@@ -17,9 +17,7 @@ var MAX_COMMENT_TRY = 5;
 /* ---------- Cài đặt: chạy 1 lần trong trình soạn Apps Script ---------- */
 function caiDat() {
   var p = props_();
-  ['FB_APP_ID', 'FB_APP_SECRET', 'APP_URL'].forEach(function (k) {
-    if (!p.getProperty(k)) throw new Error('Chưa điền ' + k + ' trong Script Properties.');
-  });
+  if (!p.getProperty('APP_URL')) throw new Error('Chưa điền APP_URL trong Script Properties.');
   if (!p.getProperty('SHEET_ID')) {
     var ss = SpreadsheetApp.create('TKUP Post - Du lieu (khong chia se)');
     p.setProperty('SHEET_ID', ss.getId());
@@ -31,7 +29,7 @@ function caiDat() {
     if (t.getHandlerFunction() === 'chayNgam') ScriptApp.deleteTrigger(t);
   });
   ScriptApp.newTrigger('chayNgam').timeBased().everyMinutes(5).create();
-  Logger.log('Cài đặt xong.');
+  Logger.log('Cài đặt xong.' + (coFb_() ? '' : ' Chưa có FB_APP_ID, FB_APP_SECRET nên chưa đăng nhập Facebook được.'));
 }
 
 /** Chạy sau caiDat(): kiểm từng phần và ghi ra nhật ký chỗ nào chưa đúng. Không ghi mã bí mật, không đăng gì. */
@@ -89,7 +87,9 @@ function doPost(e) {
 }
 
 /* ---------- Đăng nhập ---------- */
+function coFb_() { var p = props_(); return !!(p.getProperty('FB_APP_ID') && p.getProperty('FB_APP_SECRET')); }
 function loginStart_() {
+  if (!coFb_()) fail_('CHUA_FB', 'Máy chủ đã chạy nhưng chưa nối với Facebook.');
   limit_('login', 3000);
   var p = props_(), state = rand_(), secret = rand_();
   cache_().put('lg_' + state, JSON.stringify({ h: hash_(secret), st: 'new' }), 900);

@@ -108,6 +108,7 @@ T('Kiểm tra cài đặt', () => { GL.hen_ = true; GL.S.props.APP_URL = 'https:
   GL.S.props.FB_APP_SECRET = 'bimat '; r = kiemTraCaiDat(); dung(/CÒN/.test(r.at(-1)) && r.some(x => /CHƯA.*khoảng trắng.*FB_APP_SECRET/.test(x)) && r.some(x => /CHƯA.*App Secret đúng/.test(x)), 'dán sai mã thì chỉ đúng chỗ');
   GL.S.props.APP_URL = 'http://x'; dung(kiemTraCaiDat().some(x => /CHƯA.*Địa chỉ app/.test(x)), 'địa chỉ app sai'); dung(!/bimat|AIza|github_pat|khoaPtk/.test(JSON.stringify(kiemTraCaiDat())), 'nhật ký không có mã bí mật');
   const k = goi('khoe').data; dung(k.ver && k.cai && k.ai && !/bimat|AIza/.test(JSON.stringify(k)), 'app hỏi được tình trạng máy chủ, không lộ mã'); });
+T('Chưa nối Facebook', () => { delete GL.S.props.FB_APP_ID; delete GL.S.props.FB_APP_SECRET; caiDat(); dung(GL.hen_ && goi('loginStart').code === 'CHUA_FB' && goi('khoe').data.cai === false, 'dựng máy chủ trước được, đăng nhập thì báo rõ'); chayNgam(); dung(true, 'chạy ngầm không lỗi khi chưa có Facebook'); });
 
 const hong = kq.filter(x => x.startsWith('HỎNG'));
 const ra = `TỔNG ${kq.length}, HỎNG ${hong.length}\n` + (hong.length ? hong.join('\n') : kq.join('\n'));
