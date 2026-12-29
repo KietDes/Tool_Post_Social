@@ -22,6 +22,8 @@ const tabTen = t => { D().querySelector('[data-ten="Tab ' + t + '"]').click(); r
   await vaoB('A'); dung(D().querySelectorAll('.trang').length === 10, 'tài khoản A thấy 10 trang'); dung(tron(), 'không tràn ngang màn hình soạn'); dung(!chamDu().length, 'nút đủ lớn để chạm: ' + chamDu());
   dung(!Object.entries(localStorage).filter(([k]) => k.startsWith('tkup.')).some(([, v]) => /token|EAA/.test(v)), 'phiên lưu trên máy đã mã hóa');
   await bam('Kiểm tra từng trang'); dung(D().querySelector('#bao').textContent.includes('Hãy nhập nội dung'), 'bài trống thì nhắc');
+  { const bg = D().querySelector('#bong'), cu = bg.style.cssText, o = D().querySelector('#bao'), thu = async trai => { bg.style.cssText = cu + ';right:auto;bottom:auto;left:' + (trai ? 8 : W().innerWidth - 64) + 'px;top:' + (o.getBoundingClientRect().top - 4) + 'px'; await bam('Kiểm tra từng trang'); await ngu(450); const x = o.getBoundingClientRect(), y = bg.getBoundingClientRect(); return x.width > 150 && y.width > 40 && (x.right <= y.left || x.left >= y.right) && x.left >= 0 && x.right <= W().innerWidth; };
+  const phai = await thu(false), trai = await thu(true); bg.style.cssText = cu; dung(phai && trai, 'câu báo không đè lên bong bóng, bên phải lẫn bên trái: ' + phai + ' ' + trai); }
   go('#msg', 'Khai giảng [CẦN BỔ SUNG]'); go('#cm', 'Đăng ký tại lhu.edu.vn'); await anhThu(3);
   await bam('✓Trang mẫu 1'); await bam('✓Trang mẫu 2'); await bam('Kiểm tra từng trang'); await co('Còn chỗ [CẦN BỔ SUNG]');
   const guiNut = () => D().querySelector('[data-ten="Đăng ngay"],[data-ten="Hẹn lịch"],[data-ten="Gửi lại"]');

@@ -42,7 +42,13 @@ const HINH = {
 /** Ô chữ tự cao theo nội dung. */
 const cao = t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 3 + 'px'; };
 document.addEventListener('input', e => { if (e.target.tagName === 'TEXTAREA') cao(e.target); });
-let hen; function bao(t) { $('#bao').textContent = t; clearTimeout(hen); hen = setTimeout(() => { $('#bao').textContent = ''; }, 5000); }
+/** Câu báo tự né bong bóng góp ý, dù người dùng kéo bong bóng sang bên nào. */
+function neBong(o) {
+  o.style.left = o.style.right = ''; const b = $('#bong')?.getBoundingClientRect(), r = o.getBoundingClientRect();
+  if (!b || !r.width || b.right <= r.left || b.left >= r.right || b.bottom <= r.top - 60 || b.top >= r.bottom) return;
+  if (b.left > innerWidth / 2) o.style.right = innerWidth - b.left + 10 + 'px'; else o.style.left = b.right + 10 + 'px';
+}
+let hen; function bao(t) { $('#bao').textContent = t; neBong($('#bao')); clearTimeout(hen); hen = setTimeout(() => { $('#bao').textContent = ''; }, 5000); }
 
 /* ---------- Trạng thái ---------- */
 let phien = null, toi = null, man = 'Khởi động', viec = '', lich = null, loiLich = '';
