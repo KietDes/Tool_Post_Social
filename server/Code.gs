@@ -468,11 +468,17 @@ function lienKet_(t, nguon) {
     var g = m.replace(/[.,;:!?]+$/, ''); return nguon.toLowerCase().indexOf(g.toLowerCase()) >= 0 ? m : '[CẦN BỔ SUNG: ' + (g.indexOf('@') > 0 ? 'email' : 'đường link') + ']' + m.slice(g.length);
   });
 }
-/** Các con số trong bài mà người dùng không hề nhập: đọc từ ảnh hoặc AI tự viết, phải có người đối chiếu. */
+/** Các con số trong bài mà người dùng không hề nhập: đọc từ ảnh hoặc AI tự viết, phải có người đối chiếu.
+ * "15" chỉ có trong "15/01/2027" thì chỉ được coi là quen khi bài viết "ngày 15"; "15 học bổng" vẫn bị nêu ra. */
 function soLa_(t, nguon) {
-  var re = /\d+(?:[.,:\/ -]?\d+)*/g, co = {}, ra = [], nhom = function (x) { return x.split(/\D+/).map(function (y) { return y.replace(/^0+/, ''); }).filter(String); };
-  (nguon.match(re) || []).forEach(function (x) { co[x.replace(/\D/g, '')] = 1; nhom(x).forEach(function (y) { co[y] = 1; }); });
-  (t.match(re) || []).forEach(function (x) { if (!co[x.replace(/\D/g, '')] && !nhom(x).every(function (y) { return co[y]; }) && ra.indexOf(x) < 0) ra.push(x); });
+  var re = /\d+(?:[.,:\/ -]?\d+)*/g, nguyen = {}, phan = {}, ra = [], bo0 = function (x) { return x.replace(/^0+/, ''); }, nhom = function (x) { return x.split(/\D+/).map(bo0).filter(String); };
+  (nguon.match(re) || []).forEach(function (x) { nguyen[bo0(x.replace(/\D/g, ''))] = 1; nhom(x).forEach(function (y) { phan[y] = 1; }); });
+  t.replace(re, function (x, vt) {
+    var n = nhom(x), gio = /(ngày|tháng|năm|lúc|thứ|sáng|chiều|tối)\s*$/i.test(t.slice(Math.max(0, vt - 12), vt)) || /^\s*(giờ|phút|h)(?![a-zà-ỹ])/i.test(t.slice(vt + x.length, vt + x.length + 8));
+    var quen = nguyen[bo0(x.replace(/\D/g, ''))] || !n.length || (n.every(function (y) { return phan[y]; }) && (n.length > 1 || gio));
+    if (!quen && ra.indexOf(x) < 0) ra.push(x);
+    return x;
+  });
   return ra.slice(0, 40);
 }
 function gemini_(key, than, rieng) {
