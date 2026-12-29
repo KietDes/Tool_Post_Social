@@ -149,5 +149,10 @@ GL.goi = q => { GL.khoa = false; const r = JSON.parse(doPost({ postData: { conte
 window.TKUP_DEMO = {
   tre: 120,
   goi: async q => { if (q.action === 'ptkXem' && !GL.tatPtk && (GL.demPtk = (GL.demPtk || 0) + 1) > 1) { GL.demPtk = 0; GL.mayPtk(); } await new Promise(r => setTimeout(r, window.TKUP_DEMO.tre)); if (GL.matMang) throw new TypeError('Failed to fetch'); const r = GL.goi(q); if (GL.matSau && GL.matSau(q)) throw new TypeError('Failed to fetch'); return r; },
-  dangNhap: d => { const c = window.TKUP_DEMO.chon || prompt('BẢN MẪU: đăng nhập bằng tài khoản nào? Gõ A (10 trang) hoặc B (3 trang)', 'A'); location.href = APP + (APP.includes('?') ? '&' : '?') + 'state=' + d.state + (c ? '&code=' + c.trim().toUpperCase() : '&error=access_denied'); },
+  dangNhap: d => {
+    const di = c => { location.href = APP + (APP.includes('?') ? '&' : '?') + 'state=' + d.state + (c ? '&code=' + c : '&error=access_denied'); };
+    if (window.TKUP_DEMO.chon) return di(window.TKUP_DEMO.chon);
+    const m = document.createElement('div'); m.className = 'man'; m.innerHTML = '<div class="tam" role="dialog" aria-modal="true" aria-label="Chọn tài khoản mẫu"><h2 style="margin:0">Chọn tài khoản mẫu</h2><p style="margin:0">Bản dùng thử không mở Facebook thật và không đăng gì lên mạng.</p><button type="button" class="nut rong">Tài khoản A, 10 trang</button><button type="button" class="nut phu rong">Tài khoản B, 3 trang</button><button type="button" class="nut phu rong">Hủy đăng nhập</button></div>';
+    m.querySelectorAll('button').forEach((b, i) => { b.onclick = () => di(['A', 'B', ''][i]); }); document.body.append(m);
+  },
 };
