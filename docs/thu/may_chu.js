@@ -1,0 +1,548 @@
+/**
+ * TKUP Post — máy chủ (Google Apps Script).
+ * Bí mật KHÔNG nằm trong file này. Chúng nằm ở Project Settings > Script Properties:
+ *   FB_APP_ID, FB_APP_SECRET, APP_URL (bắt buộc) · FB_CONFIG_ID (nếu dùng Login for Business)
+ *   GH_REPO ("tên/kho-gop-y"), GH_TOKEN (góp ý) · SHEET_ID (caiDat() tự ghi)
+ */
+var GRAPH = 'https://graph.facebook.com/v27.0';
+var DIALOG = 'https://www.facebook.com/v27.0/dialog/oauth';
+var SCOPES = 'pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content,business_management';
+var DAY = 86400000;
+var SESSION_DAYS = 30;
+var MIN_AHEAD = 10 * 60, MAX_AHEAD = 29 * 86400;   // giây; Reels chỉ cho 29 ngày nên dùng chung
+var MAX_COMMENT_TRY = 5;
+
+/* ---------- Cài đặt: chạy 1 lần trong trình soạn Apps Script ---------- */
+function caiDat() {
+  var p = props_();
+  ['FB_APP_ID', 'FB_APP_SECRET', 'APP_URL'].forEach(function (k) {
+    if (!p.getProperty(k)) throw new Error('Chưa điền ' + k + ' trong Script Properties.');
+  });
+  if (!p.getProperty('SHEET_ID')) {
+    var ss = SpreadsheetApp.create('TKUP Post - Du lieu (khong chia se)');
+    ss.insertSheet('jobs'); ss.insertSheet('feedback'); ss.insertSheet('luu');
+    p.setProperty('SHEET_ID', ss.getId());
+  }
+  ScriptApp.getProjectTriggers().forEach(function (t) {
+    if (t.getHandlerFunction() === 'chayNgam') ScriptApp.deleteTrigger(t);
+  });
+  ScriptApp.newTrigger('chayNgam').timeBased().everyMinutes(5).create();
+  Logger.log('Cài đặt xong.');
+}
+
+/* ---------- Cổng vào ---------- */
+function doGet() { return json_({ ok: true, app: 'TKUP Post' }); }
+
+function doPost(e) {
+  try {
+    var q = JSON.parse(e.postData.contents);
+    var pub = { loginStart: loginStart_, loginFinish: loginFinish_, loginClaim: loginClaim_, feedback: feedback_ };
+    var prv = { me: me_, uploadPhoto: uploadPhoto_, publish: publish_, jobs: jobs_, cancel: cancel_,
+                retryComment: retryComment_, logout: logout_, logoutAll: logoutAll_ };
+    if (pub.hasOwnProperty(q.action)) return json_({ ok: true, data: pub[q.action](q) });
+    if (!prv.hasOwnProperty(q.action)) fail_('BAD', 'Yêu cầu không hợp lệ.');
+    return json_({ ok: true, data: prv[q.action](q, session_(q.token)) });
+  } catch (err) {
+    if (err && err.code) return json_({ ok: false, code: err.code, msg: err.msg, detail: err.detail || '' });
+    return json_({ ok: false, code: 'SERVER', msg: 'Máy chủ gặp lỗi, hãy thử lại.', detail: redact_(String(err)) });
+  }
+}
+
+/* ---------- Đăng nhập ---------- */
+function loginStart_() {
+  limit_('login', 3000);
+  var p = props_(), state = rand_(), secret = rand_();
+  cache_().put('lg_' + state, JSON.stringify({ h: hash_(secret), st: 'new' }), 900);
+  var url = DIALOG + '?client_id=' + enc_(p.getProperty('FB_APP_ID')) + '&redirect_uri=' + enc_(p.getProperty('APP_URL')) +
+    '&state=' + state + '&response_type=code';
+  var cfg = p.getProperty('FB_CONFIG_ID');
+  url += cfg ? '&config_id=' + enc_(cfg) : '&scope=' + enc_(SCOPES) + '&auth_type=rerequest';
+  return { url: url, state: state, secret: secret };
+}
+
+/** Facebook trả về đây. Cùng trình duyệt (có secret) -> vào luôn; khác (iPhone) -> hiện mã 6 số để gõ vào app.
+ *  Mã 6 số cũng chặn kẻ xấu gửi link đăng nhập của họ để chiếm phiên của người khác. */
+function loginFinish_(q) {
+  var key = 'lg_' + String(q.state || ''), raw = cache_().get(key);
+  var lg = raw && JSON.parse(raw);
+  if (!lg || lg.st !== 'new') fail_('LOGIN', 'Lượt đăng nhập đã hết hạn. Hãy bấm đăng nhập lại.');
+  lg.st = 'used'; cache_().put(key, JSON.stringify(lg), 900);
+
+  var p = props_(), base = { client_id: p.getProperty('FB_APP_ID'), client_secret: p.getProperty('FB_APP_SECRET') };
+  var t1 = fb_('post', '/oauth/access_token', null, merge_(base, { redirect_uri: p.getProperty('APP_URL'), code: String(q.code || '') }));
+  var t2 = fb_('post', '/oauth/access_token', null, merge_(base, { grant_type: 'fb_exchange_token', fb_exchange_token: t1.access_token }));
+  var u = fb_('get', '/me?fields=id,name', t2.access_token);
+  p.setProperty('u_' + u.id, JSON.stringify({ n: u.name, t: t2.access_token, l: Date.now() }));
+  pages_(u.id, true);
+
+  if (q.secret && hash_(String(q.secret)) === lg.h) {
+    cache_().remove(key);
+    return { session: newSession_(u.id) };
+  }
+  var c6 = String(parseInt(hash_(rand_()).slice(0, 12), 16) % 1000000);
+  while (c6.length < 6) c6 = '0' + c6;
+  cache_().put(key, JSON.stringify({ h: lg.h, st: 'code', u: u.id, c: c6, n: 0 }), 600);
+  return { code6: c6 };
+}
+
+function loginClaim_(q) {
+  return locked_(function () {
+    var key = 'lg_' + String(q.state || ''), raw = cache_().get(key), lg = raw && JSON.parse(raw);
+    if (!lg || lg.st !== 'code' || hash_(String(q.secret || '')) !== lg.h)
+      fail_('LOGIN', 'Chưa thấy lượt đăng nhập nào hoàn tất. Hãy đăng nhập lại.');
+    if (String(q.code6 || '').trim() !== lg.c) {
+      if (++lg.n >= 5) cache_().remove(key); else cache_().put(key, JSON.stringify(lg), 600);
+      fail_('CODE', 'Mã 6 số chưa đúng.');
+    }
+    cache_().remove(key);
+    return { session: newSession_(lg.u) };
+  });
+}
+
+function newSession_(uid) {
+  var token = rand_() + rand_(), exp = Date.now() + SESSION_DAYS * DAY;
+  props_().setProperty('s_' + hash_(token), JSON.stringify({ u: uid, e: exp }));
+  return { token: token, expires: exp };
+}
+
+function session_(token) {
+  var k = 's_' + hash_(String(token || '')), raw = props_().getProperty(k), s = raw && JSON.parse(raw);
+  if (!s || s.e < Date.now()) {
+    if (s) props_().deleteProperty(k);
+    fail_('AUTH', 'Phiên đăng nhập đã hết. Hãy đăng nhập lại.');
+  }
+  return { uid: s.u, key: k, exp: s.e };
+}
+
+function me_(q, s) {
+  var u = JSON.parse(props_().getProperty('u_' + s.uid) || '{}');
+  var pg = pages_(s.uid, !!q.fresh);
+  return { name: u.n, expires: s.exp, pages: Object.keys(pg).map(function (id) {
+    return { id: id, name: pg[id].n, canPost: can_(pg[id], 'CREATE_CONTENT'), canComment: can_(pg[id], 'MODERATE') };
+  }) };
+}
+
+function logout_(q, s) { props_().deleteProperty(s.key); cleanUser_(s.uid, true); return {}; }
+
+function logoutAll_(q, s) {
+  var all = props_().getProperties();
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf('s_') === 0 && JSON.parse(all[k]).u === s.uid) props_().deleteProperty(k);
+  });
+  cleanUser_(s.uid, true);
+  return {};
+}
+
+/** Hết phiên và không còn bài/bình luận chờ thì mới xóa quyền Facebook đang giữ. */
+function cleanUser_(uid, ngay) {
+  var all = props_().getProperties(), keys = Object.keys(all), u = JSON.parse(all['u_' + uid] || '{}');
+  if (!ngay && Date.now() - (u.l || 0) < 1200000) return;      // vừa đăng nhập, có thể đang gõ mã 6 số
+  if (keys.some(function (k) { return k.indexOf('s_') === 0 && JSON.parse(all[k]).u === uid; })) return;
+  if (rows_('jobs').some(function (r) { return r.o.uid === uid && pending_(r.o); })) return;
+  keys.forEach(function (k) { if (k === 'u_' + uid || k.indexOf('p_' + uid + '_') === 0) props_().deleteProperty(k); });
+  cache_().remove('pg_' + uid);
+}
+function pending_(j) { return ['scheduled', 'sending', 'unknown'].indexOf(j.st) >= 0 || (j.st === 'posted' && j.cst === 'wait'); }
+
+/* ---------- Trang ---------- */
+/** {pageId: {n: tên, t: mã trang, k: [quyền]}} — chỉ những trang tài khoản này quản lý. */
+function pages_(uid, fresh) {
+  var p = props_(), pre = 'p_' + uid + '_', out = {}, all;
+  if (!fresh && cache_().get('pg_' + uid)) {
+    all = p.getProperties();
+    Object.keys(all).forEach(function (k) { if (k.indexOf(pre) === 0) out[k.slice(pre.length)] = JSON.parse(all[k]); });
+    return out;
+  }
+  var u = JSON.parse(p.getProperty('u_' + uid) || 'null');
+  if (!u) fail_('AUTH', 'Hãy đăng nhập lại Facebook.');
+  var after = '', guard = 0;
+  do {
+    var r = fb_('get', '/me/accounts?fields=id,name,access_token,tasks&limit=100' + (after ? '&after=' + enc_(after) : ''), u.t);
+    (r.data || []).forEach(function (x) { if (x.access_token) out[x.id] = { n: x.name, t: x.access_token, k: x.tasks || [] }; });
+    after = r.paging && r.paging.next && r.paging.cursors ? r.paging.cursors.after : '';
+  } while (after && ++guard < 10);
+  all = p.getProperties();
+  var set = {};
+  Object.keys(out).forEach(function (id) { set[pre + id] = JSON.stringify(out[id]); });
+  Object.keys(all).forEach(function (k) { if (k.indexOf(pre) === 0 && !set[k]) p.deleteProperty(k); });
+  if (Object.keys(set).length) p.setProperties(set);
+  cache_().put('pg_' + uid, '1', 600);
+  return out;
+}
+function can_(pg, task) { return pg.k.indexOf(task) >= 0 || pg.k.indexOf('MANAGE') >= 0; }
+function page_(uid, pageId, task, fresh) {
+  var pg = pages_(uid, fresh), x = pg.hasOwnProperty(String(pageId)) && pg[String(pageId)];
+  if (!x) fail_('PAGE', 'Tài khoản này không còn quyền trên trang đã chọn.');
+  if (task && !can_(x, task)) fail_('PERM', 'Trang "' + x.n + '" chưa cấp quyền ' + (task === 'MODERATE' ? 'bình luận' : 'đăng bài') + ' cho bạn.');
+  return x;
+}
+
+/* ---------- Đăng bài ---------- */
+function uploadPhoto_(q, s) {
+  var pg = page_(s.uid, q.pageId, 'CREATE_CONTENT');
+  var bytes = Utilities.base64Decode(String(q.data || ''));
+  if (!bytes.length || bytes.length > 4 * 1024 * 1024) fail_('PHOTO', 'Ảnh phải nhỏ hơn 4 MB.');
+  var body = { source: Utilities.newBlob(bytes, 'image/jpeg', 'anh.jpg'), published: 'false' };
+  if (q.scheduled) body.temporary = 'true';
+  return { id: fb_('post', '/' + q.pageId + '/photos', pg.t, body).id };
+}
+
+function publish_(q, s) {
+  var msg = String(q.message || '').trim(), cm = String(q.comment || '').trim(), when = Math.floor(Number(q.when) || 0);
+  var photos = (q.photos || []).map(String);
+  if (!/^[a-z0-9-]{8,40}$/i.test(String(q.requestId || ''))) fail_('BAD', 'Thiếu mã bài.');
+  if (!msg && !photos.length) fail_('EMPTY', 'Bài chưa có nội dung.');
+  if (JSON.stringify([msg, cm]).length > 45000) fail_('LONG', 'Bài quá dài.');
+  if (photos.length > 30) fail_('PHOTO', 'Tối đa 30 ảnh mỗi bài.');
+  if (/\[\s*CẦN BỔ SUNG/i.test((msg + ' ' + cm).normalize('NFC'))) fail_('MISSING', 'Bài còn chỗ [CẦN BỔ SUNG]. Hãy điền đủ trước khi đăng.');
+  var now = Math.floor(Date.now() / 1000);
+  if (when && (when < now + MIN_AHEAD || when > now + MAX_AHEAD)) fail_('TIME', 'Giờ hẹn phải từ 10 phút đến 29 ngày kể từ bây giờ.');
+  var pg = page_(s.uid, q.pageId, 'CREATE_CONTENT', true);     // hỏi lại Facebook quyền mới nhất
+  if (cm && !can_(pg, 'MODERATE')) fail_('PERM', 'Trang "' + pg.n + '" chưa cấp quyền bình luận cho bạn.');
+
+  var id = q.requestId + '_' + q.pageId, check = false;
+  var job = locked_(function () {
+    var old = job_(id);
+    if (old && ['scheduled', 'posted', 'canceled'].indexOf(old.st) >= 0) { old.dup = true; return old; }
+    if (old && (old.st === 'unknown' || old.st === 'sending')) {
+      var wait = old.st === 'sending' ? 420000 : 60000;
+      if (Date.now() - old.tried < wait) fail_('BUSY', 'Đang chờ Facebook xác nhận. Đợi một phút rồi bấm kiểm tra lại, tool sẽ không đăng trùng.');
+      check = true; old.tried = Date.now(); old.st = 'sending'; save_(old);
+      return old;
+    }
+    var u = JSON.parse(props_().getProperty('u_' + s.uid) || '{}');
+    var j = { id: id, uid: s.uid, by: u.n || '', pid: String(q.pageId), pn: pg.n, msg: msg, cm: cm, np: photos.length, when: when,
+              st: 'sending', cst: cm ? 'wait' : 'none', ctry: 0, created: old ? old.created : Date.now(), tried: Date.now() };
+    save_(j);
+    return j;
+  });
+  if (job.dup) return view_(job);
+  if (check) {
+    var found = null;
+    try { found = findPost_(job, pg, job.when * 1000 > Date.now()); }
+    catch (e) { patch_(id, cuaLuot_(job), { st: 'unknown' }); throw e; }
+    if (found) return finish_(job, found, pg);
+  }
+
+  // Lần thử lại sau khi chắc chắn bài trước chưa lên: dùng nội dung đang gửi.
+  if (check) job = patch_(id, cuaLuot_(job), { msg: msg, cm: cm, cst: cm ? 'wait' : 'none', when: when, np: photos.length }) || fail_('BUSY', 'Bài đang được xử lý, hãy đợi một phút.');
+  var body = { message: msg };
+  photos.forEach(function (f, i) { body['attached_media[' + i + ']'] = JSON.stringify({ media_fbid: f }); });
+  if (when) { body.published = 'false'; body.scheduled_publish_time = String(when); body.unpublished_content_type = 'SCHEDULED'; }
+  try {
+    return finish_(job, fb_('post', '/' + job.pid + '/feed', pg.t, body).id, pg);
+  } catch (e) {
+    if (!e.code || e.code === 'BUSY') throw e;
+    patch_(id, cuaLuot_(job), { st: e.unsure ? 'unknown' : 'error', err: e.msg, tried: Date.now() });
+    if (e.unsure) fail_('UNKNOWN', 'Chưa rõ bài đã lên chưa. Đợi một phút rồi bấm kiểm tra lại, tool sẽ không đăng trùng.', e.detail);
+    throw e;
+  }
+}
+
+function finish_(job, postId, pg) {
+  var len = job.when * 1000 > Date.now();
+  var j = patch_(job.id, cuaLuot_(job), { post: postId, err: '', st: len ? 'scheduled' : 'posted', clock: 0 });
+  if (j && !len && j.cst === 'wait') { var c = claimComment_(j.id); if (c) comment_(c, pg.t); }
+  return view_(job_(job.id));
+}
+
+/** Tìm bài vừa gửi nhưng chưa nhận được phản hồi, để không đăng trùng. */
+function findPost_(job, pg, sched) {
+  var r = fb_('get', '/' + job.pid + (sched ? '/scheduled_posts?fields=id,message,created_time,scheduled_publish_time&limit=100'
+                                             : '/published_posts?fields=id,message,created_time&limit=25'), pg.t);
+  var used = {};
+  rows_('jobs').forEach(function (x) { if (x.o.post && x.o.id !== job.id) used[x.o.post] = 1; });
+  var hit = (r.data || []).filter(function (x) {
+    return !used[x.id] && norm_(x.message) === norm_(job.msg) &&
+      (sched ? Number(x.scheduled_publish_time) === job.when
+             : Date.parse(String(x.created_time).replace(/\+0000$/, 'Z')) >= (job.when ? job.when * 1000 : job.created) - 60000);
+  })[0];
+  return hit ? hit.id : null;
+}
+
+/* ---------- Bình luận đầu ---------- */
+/** Chỉ gọi sau khi claimComment_ đã giữ chỗ, để hai nơi không cùng gửi. */
+function comment_(job, token) {
+  var giu = function (x) { return x.clock === job.clock && x.cst === 'wait'; }, xong = { cst: 'done', cerr: '' };
+  try {
+    if (job.ctry > 1) {      // lần trước có thể đã gửi được
+      var c = fb_('get', '/' + job.post + '/comments?fields=id,message&limit=50', token);
+      if ((c.data || []).some(function (x) { return norm_(x.message) === norm_(job.cm); })) { patch_(job.id, giu, xong); return; }
+    }
+    fb_('post', '/' + job.post + '/comments', token, { message: job.cm });
+  } catch (e) {
+    var het = job.ctry >= MAX_COMMENT_TRY, msg = e.msg || 'Lỗi không rõ';
+    if (patch_(job.id, giu, { cerr: msg, cst: het ? 'fail' : 'wait' }) && het) notify_(job, 'Bình luận đầu chưa gửi được: ' + msg);
+    return;
+  }
+  patch_(job.id, giu, xong);
+}
+
+function retryComment_(q, s) {
+  var job = mine_(q.id, s.uid), pg = page_(s.uid, job.pid, 'MODERATE', true);
+  if (job.st !== 'posted' || (job.cst !== 'fail' && job.cst !== 'wait')) fail_('BAD', 'Bình luận này không cần gửi lại.');
+  job = claimComment_(job.id);
+  if (!job) fail_('BUSY', 'Bình luận đang được gửi, đợi vài phút.');
+  comment_(job, pg.t);
+  return view_(job_(job.id));
+}
+function claimComment_(id) {
+  return locked_(function () {
+    var j = job_(id);
+    if (!j || j.st !== 'posted' || (j.cst !== 'wait' && j.cst !== 'fail') || (j.clock && Date.now() - j.clock < 180000)) return null;
+    j.clock = Date.now() + Math.random(); j.cst = 'wait'; j.ctry++; save_(j);
+    return j;
+  });
+}
+
+/* ---------- Lịch ---------- */
+function jobs_(q, s) {
+  var pg = pages_(s.uid, false);
+  var n = 0;      // mọi bài đang chờ + 100 bài đã xong gần nhất
+  return rows_('jobs').map(function (r) { return r.o; }).filter(function (j) { return pg.hasOwnProperty(j.pid); })
+    .sort(function (a, b) { return b.created - a.created; }).filter(function (j) { return pending_(j) || ++n <= 100; }).map(view_);
+}
+
+function cancel_(q, s) {
+  var job = mine_(q.id, s.uid), pg = page_(s.uid, job.pid, 'CREATE_CONTENT', true);
+  if (job.st !== 'scheduled') fail_('BAD', 'Bài này không còn ở trạng thái chờ đăng.');
+  var gone = false, live = false;
+  try { live = fb_('get', '/' + job.post + '?fields=is_published', pg.t).is_published === true; }
+  catch (e) {      // không mở được mã bài cũ: đã xóa trên Facebook, hoặc Facebook đã đổi mã bài
+    if (e.fb !== 100 || e.sub !== 33) throw e;
+    var cho = findPost_(job, pg, true), len = cho ? null : findPost_(job, pg, false);
+    if (cho || len) job = patch_(job.id, function (x) { return x.st === 'scheduled'; }, { post: cho || len }) || fail_('BUSY', 'Bài đang được xử lý, hãy tải lại.');
+    live = !!len; gone = !cho && !len;
+  }
+  if (live) fail_('LIVE', 'Bài đã lên trang nên không xóa lịch được nữa.');
+  if (!gone && job.when * 1000 - Date.now() < 60000) fail_('LIVE', 'Bài sắp lên trong chưa đầy 1 phút nên không xóa lịch được nữa.');
+  if (!gone) {
+    try { fb_('delete', '/' + job.post, pg.t); }
+    catch (e) { if (e.fb !== 100 || e.sub !== 33) throw e; }
+  }
+  patch_(job.id, function (x) { return x.st === 'scheduled'; }, { st: 'canceled', cst: 'none', err: '', cancelBy: JSON.parse(props_().getProperty('u_' + s.uid) || '{}').n || '' });
+  return view_(job_(job.id));
+}
+
+function mine_(id, uid) {
+  var j = job_(String(id || ''));
+  if (!j || !pages_(uid, false).hasOwnProperty(j.pid)) fail_('BAD', 'Không tìm thấy bài.');
+  return j;
+}
+function view_(j) {
+  return { id: j.id, pageId: j.pid, page: j.pn, by: j.by, msg: j.msg, cm: j.cm, photos: j.np, when: j.when, created: j.created, st: j.st,
+           cst: j.cst, err: j.err || '', cerr: j.cerr || '', cancelBy: j.cancelBy || '', dup: !!j.dup,
+           link: j.post ? 'https://www.facebook.com/' + j.post : '' };
+}
+
+/* ---------- Chạy ngầm mỗi 5 phút ---------- */
+function chayNgam() {
+  var t0 = Date.now(), p = props_(), late = function () { return Date.now() - t0 > 240000; };
+  rows_('jobs').forEach(function (r) {
+    var j = r.o;
+    if (!late() && (j.st === 'unknown' || j.st === 'sending') && Date.now() - j.tried > 420000) return lamRo_(j.id);
+    if (late() || !(j.st === 'scheduled' && j.when * 1000 <= Date.now() || j.st === 'posted' && j.cst === 'wait')) return;
+    var raw = p.getProperty('p_' + j.uid + '_' + j.pid);
+    if (!raw) return warnOnce_(j, 'Mất quyền trên trang nên chưa kiểm tra bài hoặc gửi bình luận được. Hãy đăng nhập lại.');
+    var tk = JSON.parse(raw).t;
+    try {
+      if (j.st === 'scheduled') {
+        var live = false, cho = function (x) { return x.st === 'scheduled'; };
+        try { live = fb_('get', '/' + j.post + '?fields=is_published', tk).is_published === true; }
+        catch (e) {
+          if (e.fb !== 100 || e.sub !== 33) throw e;
+          var moi = findPost_(j, JSON.parse(raw), false);      // Facebook có thể đổi mã bài khi đăng
+          if (moi) { if (!patch_(j.id, cho, { post: moi })) return; live = true; }
+          else if (Date.now() - j.when * 1000 > 900000) { if (patch_(j.id, cho, { st: 'error', cst: 'none' })) warnOnce_(j, 'Facebook không còn bài hẹn này, có thể bài đã bị xóa trên Facebook.'); return; }
+          else return;
+        }
+        if (!live) { if (Date.now() - j.when * 1000 > 3600000) warnOnce_(j, 'Quá giờ hẹn 1 tiếng mà Facebook chưa đăng bài.'); return; }
+        if (!patch_(j.id, cho, { st: 'posted', err: '' })) return;
+      }
+      if (j.cst === 'wait') { var c = claimComment_(j.id); if (c) comment_(c, tk); }
+    } catch (e) { warnOnce_(j, 'Không kiểm tra được bài hẹn giờ: ' + (e.msg || 'lỗi không rõ')); }
+  });
+  rows_('feedback').forEach(function (r) { if (!late() && !r.o.issue && r.o.tries < 20 && Date.now() - r.o.at > 600000) sendFeedback_(r.o, ''); });
+  var all = p.getProperties(), uids = {};
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf('s_') === 0 && JSON.parse(all[k]).e < Date.now()) p.deleteProperty(k);
+    if (k.indexOf('u_') === 0) uids[k.slice(2)] = 1;
+  });
+  Object.keys(uids).forEach(function (u) { if (!late()) cleanUser_(u); });
+  if (!late() && !cache_().get('don')) { cache_().put('don', '1', 21600); donBang_(); }
+}
+/** Bài xong quá 60 ngày chuyển sang bảng "luu" để bảng chính luôn nhẹ. */
+function donBang_() {
+  try { locked_(function () {
+    var sh = sheet_('jobs'), luu = sheet_('luu');
+    if (!luu) return;
+    rows_('jobs').filter(function (r) { return !pending_(r.o) && Date.now() - Math.max(r.o.created, (r.o.when || 0) * 1000) > 60 * DAY; })
+      .slice(0, 200).reverse().forEach(function (r) { luu.appendRow([r.o.id, JSON.stringify(r.o)]); sh.deleteRow(r.row); });
+  }); } catch (e) { Logger.log('Dọn bảng để lần sau'); }
+}
+/** Bài gửi dở (mất mạng, máy chủ dừng giữa chừng): hỏi Facebook xem đã lên chưa. Không tự đăng lại. */
+function lamRo_(id) {
+  var j = null;
+  try { j = locked_(function () {
+    var x = job_(id);
+    if (!x || (x.st !== 'unknown' && x.st !== 'sending') || Date.now() - x.tried <= 420000) return null;
+    x.tried = Date.now(); x.st = 'sending'; save_(x);
+    return x;
+  }); } catch (e) { return; }      // máy chủ bận: để lần chạy ngầm sau
+  if (!j) return;
+  var raw = props_().getProperty('p_' + j.uid + '_' + j.pid);
+  try {
+    if (!raw) throw { msg: 'Mất quyền trên trang nên chưa kiểm tra được bài này. Hãy đăng nhập lại.' };
+    var pg = JSON.parse(raw), post = findPost_(j, pg, j.when * 1000 > Date.now());
+    if (post) { finish_(j, post, pg); return; }
+    if (patch_(id, cuaLuot_(j), { st: 'error' })) warnOnce_(j, 'Bài chưa lên trang. Hãy soạn và đăng lại.');
+  } catch (e) { if (e.code === 'BUSY') return; patch_(id, cuaLuot_(j), { st: 'unknown' }); warnOnce_(j, e.msg || 'Chưa kiểm tra được bài này.'); }
+}
+function warnOnce_(j, msg) {
+  try { if (patch_(j.id, function (x) { return x.err !== msg; }, { err: msg })) notify_(j, msg); } catch (e) { Logger.log('Máy chủ bận'); }
+}
+function notify_(j, msg) {
+  try {
+    MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'TKUP Post: có bài cần xem lại',
+      msg + '\n\nTrang: ' + j.pn + '\nNgười đăng: ' + j.by + '\n\nMở app TKUP Post, vào mục Lịch để xử lý.');
+  } catch (e) { Logger.log('Không gửi được mail'); }
+}
+
+/* ---------- Góp ý → GitHub ---------- */
+function feedback_(q) {
+  var ai = '';
+  try { ai = session_(q.token).uid; } catch (e) { if (!e.code) throw e; }
+  if (ai) limit_('fb_' + ai, 60); else { limit_('fb_la', 20); q.shot = ''; }      // chưa đăng nhập: hạn mức riêng, không nhận ảnh
+  var f = {}, max = { kind: 20, desc: 3000, screen: 60, target: 120, page: 120, job: 200, error: 600, ver: 20, device: 300, time: 40 };
+  Object.keys(max).forEach(function (k) { f[k] = redact_(String(q[k] || '')).slice(0, max[k]); });
+  f.crumbs = (Array.isArray(q.crumbs) ? q.crumbs : []).slice(-15).map(function (x) { return redact_(String(x)).slice(0, 160); });
+  if (!f.desc && !f.error) fail_('EMPTY', 'Hãy ghi vài chữ mô tả.');
+  f.auto = !!q.auto; f.tries = 0; f.issue = 0; f.at = Date.now();
+  return locked_(function () {
+    if (f.auto) {       // cùng một lỗi thì gộp lại, chỉ đếm số lần
+      var fp = hash_([f.screen, f.target, f.error, f.ver].join('|')).slice(0, 24);
+      var old = find_('feedback', fp);
+      if (old) { old.o.count = (old.o.count || 1) + 1; old.o.last = f.time; put_('feedback', old.o); f = null; if ([5, 20, 100].indexOf(old.o.count) >= 0 && old.o.issue) again_(old.o); return { saved: true }; }
+      f.id = fp;
+    } else f.id = rand_().slice(0, 24);
+    f.count = 1;
+    put_('feedback', f);
+    return f;
+  }).id ? (sendFeedback_(f, String(q.shot || '')), { saved: true, issue: f.issue }) : { saved: true };
+}
+
+function gh_(method, path, body) {
+  var p = props_(), o = { method: method, muteHttpExceptions: true,
+    headers: { Authorization: 'Bearer ' + p.getProperty('GH_TOKEN'), Accept: 'application/vnd.github+json' } };
+  if (body) { o.contentType = 'application/json'; o.payload = JSON.stringify(body); }
+  var r = UrlFetchApp.fetch('https://api.github.com/repos/' + p.getProperty('GH_REPO') + path, o);
+  if (r.getResponseCode() >= 300) throw new Error('GitHub ' + r.getResponseCode());
+  return JSON.parse(r.getContentText() || '{}');
+}
+
+/** Góp ý luôn nằm trong bảng tính trước; GitHub lỗi thì lần chạy ngầm sau gửi lại. */
+function sendFeedback_(f, shot) {
+  var p = props_();
+  if (!p.getProperty('GH_TOKEN') || !p.getProperty('GH_REPO')) return;
+  try {
+    if (!cache_().get('gh_private')) {
+      if (gh_('get', '').private !== true) throw new Error('Kho góp ý đang công khai, không gửi để tránh lộ thông tin');
+      cache_().put('gh_private', '1', 21600);
+    }
+    var img = '';
+    if (shot && shot.length < 2000000 && /^[A-Za-z0-9+\/=]+$/.test(shot)) {
+      try { img = gh_('put', '/contents/anh/' + f.id + '.jpg', { message: 'Ảnh góp ý ' + f.id, content: shot }).content.html_url; } catch (e) { img = ''; }
+    }
+    var line = function (a, b) { return b ? '| ' + a + ' | ' + md_(b) + ' |\n' : ''; };
+    var body = (f.desc ? md_(f.desc) + '\n\n' : '') + '| | |\n|---|---|\n' + line('Màn hình', f.screen) + line('Vị trí', f.target) +
+      line('Giờ', f.time) + line('Công việc', f.job) + line('Trang Facebook', f.page) + line('Lỗi', f.error) + line('Phiên bản', f.ver) + line('Thiết bị', f.device) +
+      (f.crumbs.length ? '\n**Thao tác trước đó**\n' + f.crumbs.map(function (x) { return '- ' + md_(x); }).join('\n') + '\n' : '') +
+      (img ? '\n[Ảnh chụp màn hình](' + img + ')\n' : '');
+    var title = '[' + (f.auto ? 'Tự ghi' : f.kind || 'Góp ý') + '] ' + f.screen + ': ' + (f.desc || f.error).replace(/\s+/g, ' ').slice(0, 70);
+    f.issue = gh_('post', '/issues', { title: md_(title), body: body, labels: [f.auto ? 'tự ghi' : f.kind || 'góp ý', ('màn hình: ' + f.screen).slice(0, 50)] }).number;
+  } catch (e) { f.tries++; f.fail = redact_(String(e)).slice(0, 200); }
+  locked_(function () { var m = find_('feedback', f.id).o; m.issue = f.issue; m.tries = f.tries; m.fail = f.fail || ''; m.at = Date.now(); put_('feedback', m); });
+}
+function again_(f) { try { gh_('post', '/issues/' + f.issue + '/comments', { body: 'Lỗi này đã gặp ' + f.count + ' lần. Gần nhất: ' + md_(f.last || '') }); } catch (e) { Logger.log('GitHub chưa nhận'); } }
+function md_(s) { return String(s).replace(/[<>]/g, '').replace(/@/g, '@\u200b').replace(/\|/g, '/').replace(/\r?\n/g, ' ⏎ '); }
+
+/* ---------- Facebook ---------- */
+function fb_(method, path, token, body) {
+  var o = { method: method, muteHttpExceptions: true, headers: {} }, url = GRAPH + path;
+  if (token) {
+    o.headers.Authorization = 'Bearer ' + token;
+    var proof = hex_(Utilities.computeHmacSha256Signature(token, props_().getProperty('FB_APP_SECRET')));
+    if (method === 'post') body.appsecret_proof = proof;
+    else url += (url.indexOf('?') < 0 ? '?' : '&') + 'appsecret_proof=' + proof;
+  }
+  if (body) o.payload = body;
+  var r, code, d;
+  try { r = UrlFetchApp.fetch(url, o); code = r.getResponseCode(); d = JSON.parse(r.getContentText() || '{}'); }
+  catch (e) { throw { code: 'NET', msg: 'Mất kết nối tới Facebook.', unsure: true, detail: redact_(String(e)).slice(0, 300) }; }
+  if (code < 400 && !(d && d.error)) return d;
+  var x = (d && d.error) || {}, n = x.code, err = { code: 'FB', fb: n, sub: x.error_subcode, unsure: code >= 500 || n === 1 || n === 2,
+    detail: redact_('FB ' + (n || code) + '/' + (x.error_subcode || '-') + ': ' + (x.message || '')).slice(0, 300) };
+  if (n === 190 || n === 102) { err.code = 'FB_TOKEN'; err.msg = 'Facebook yêu cầu đăng nhập lại.'; }
+  else if (n === 10 || (n >= 200 && n < 300)) err.msg = 'Facebook từ chối vì thiếu quyền trên trang này.';
+  else if ([4, 17, 32, 613, 341].indexOf(n) >= 0) err.msg = 'Facebook đang giới hạn số lần đăng. Hãy đợi rồi thử lại.';
+  else if (n === 506) err.msg = 'Facebook báo bài này trùng với bài vừa đăng.';
+  else if (n === 368) err.msg = 'Facebook tạm chặn hành động này trên trang.';
+  else err.msg = x.error_user_msg || 'Facebook báo lỗi khi xử lý.';
+  throw err;
+}
+
+/* ---------- Kho dữ liệu: mỗi dòng = [id, JSON] ---------- */
+function sheet_(name) { return SpreadsheetApp.openById(props_().getProperty('SHEET_ID')).getSheetByName(name); }
+function rows_(name) {
+  return sheet_(name).getDataRange().getValues().map(function (r, i) {
+    if (!r[0]) return null;
+    try { return { row: i + 1, o: JSON.parse(r[1]) }; } catch (e) { Logger.log('Dòng hỏng ' + name + ' ' + (i + 1)); return null; }      // một dòng hỏng không làm dừng cả hệ thống
+  }).filter(Boolean);
+}
+function find_(name, id) { return rows_(name).filter(function (r) { return r.o.id === id; })[0] || null; }
+function put_(name, o) {
+  var c = JSON.parse(JSON.stringify(o)), sh = sheet_(name), r = find_(name, o.id);
+  if (r) sh.getRange(r.row, 1, 1, 2).setValues([[o.id, JSON.stringify(c)]]);
+  else sh.appendRow([o.id, JSON.stringify(c)]);
+  SpreadsheetApp.flush();
+}
+function job_(id) { var r = find_('jobs', id); return r && r.o; }
+function save_(j) { put_('jobs', j); }          // chỉ gọi bên trong locked_
+/** Sửa vài trường trên BẢN MỚI NHẤT, trong khóa. Điều kiện sai thì không ghi và trả về null. */
+function patch_(id, dk, f) {
+  return locked_(function () {
+    var j = job_(id);
+    if (!j || !dk(j)) return null;
+    Object.keys(f).forEach(function (k) { j[k] = f[k]; });
+    save_(j);
+    return j;
+  });
+}
+/** Trong lúc 1 lượt gửi đang chạy, chỉ lượt đó (nhận ra bằng `tried`) được ghi kết quả. */
+function cuaLuot_(job) { return function (x) { return x.st === 'sending' && x.tried === job.tried; }; }
+
+/* ---------- Tiện ích ---------- */
+function props_() { return PropertiesService.getScriptProperties(); }
+function cache_() { return CacheService.getScriptCache(); }
+function locked_(fn) {
+  var l = LockService.getScriptLock();
+  if (!l.tryLock(20000)) fail_('BUSY', 'Máy chủ đang bận, hãy thử lại sau vài giây.');
+  try { return fn(); } finally { l.releaseLock(); }
+}
+function limit_(name, max) {
+  var k = 'lim_' + name + '_' + Math.floor(Date.now() / 3600000), n = Number(cache_().get(k) || 0) + 1;
+  if (n > max) fail_('LIMIT', 'Quá nhiều yêu cầu, hãy thử lại sau.');
+  cache_().put(k, String(n), 3700);
+}
+function fail_(code, msg, detail) { throw { code: code, msg: msg, detail: detail || '' }; }
+function json_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
+function rand_() { return (Utilities.getUuid() + Utilities.getUuid()).replace(/-/g, ''); }
+function hex_(b) { return b.map(function (x) { return ('0' + (x & 255).toString(16)).slice(-2); }).join(''); }
+function hash_(s) { return hex_(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8)); }
+function enc_(s) { return encodeURIComponent(String(s)); }
+function merge_(a, b) { var o = {}; [a, b].forEach(function (x) { Object.keys(x).forEach(function (k) { o[k] = x[k]; }); }); return o; }
+function norm_(s) { return String(s || '').normalize('NFC').replace(/\s+/g, ' ').trim(); }
+function redact_(s) {
+  return s.replace(/EAA[A-Za-z0-9]{10,}/g, '[đã che]').replace(/(github_pat_|gh[pousr]_)\w+/g, '[đã che]')
+    .replace(/(access_token|client_secret|appsecret_proof|fb_exchange_token|code|secret|token)=[^&\s"']+/gi, '$1=[đã che]').replace(/\b[a-f0-9]{40,}\b/gi, '[đã che]');
+}

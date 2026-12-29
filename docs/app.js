@@ -1,10 +1,10 @@
 'use strict';
 (() => {
-const CF = window.TKUP, DEMO = !!CF.demo;
+const CF = window.TKUP, DEMO = !!CF.demo, TRUOC = CF.kho || 'tkup.';      // bản dùng thử có ngăn lưu riêng
 const $ = (s, r = document) => r.querySelector(s);
 const app = $('#app'), lop = $('#lop');
-const kho = { get: k => { try { return JSON.parse(localStorage.getItem('tkup.' + k)); } catch { return null; } },
-  set: (k, v) => { try { v == null ? localStorage.removeItem('tkup.' + k) : localStorage.setItem('tkup.' + k, JSON.stringify(v)); } catch { /* máy hết chỗ hoặc chế độ riêng tư */ } } };
+const kho = { get: k => { try { return JSON.parse(localStorage.getItem(TRUOC + k)); } catch { return null; } },
+  set: (k, v) => { try { v == null ? localStorage.removeItem(TRUOC + k) : localStorage.setItem(TRUOC + k, JSON.stringify(v)); } catch { /* máy hết chỗ hoặc chế độ riêng tư */ } } };
 const VN = { timeZone: 'Asia/Ho_Chi_Minh' };
 const gio = ms => new Date(ms).toLocaleString('vi-VN', { ...VN, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 
@@ -26,6 +26,8 @@ const nut = (chu, fn, lop = '', them = {}) => h('button', { type: 'button', clas
 const hinh = s => { const t = document.createElement('template'); t.innerHTML = s; return t.content.firstElementChild; };
 const net = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const HINH = {
+  'Trang chủ': net('<path d="M4 11.500 12 4.500l8 7V18a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 18z"/><path d="M9.500 20.500V15a2.500 2.500 0 0 1 5 0v5.500"/>'),
+  anh: net('<rect x="3.500" y="4.500" width="17" height="15" rx="4.500"/><circle cx="9" cy="10" r="1.600"/><path d="M4 17c3-4 5-4 7-2s4 1 9-3"/>'),
   'Soạn bài': net('<path d="M4 20c1-4 2-5 4-7l8.5-8.5a2.1 2.1 0 0 1 3 3L11 16c-2 2-3 3-7 4z"/><path d="M14.5 6.5l3 3"/>'),
   'Lịch': net('<rect x="3.5" y="5" width="17" height="15.5" rx="5"/><path d="M8 3v4M16 3v4M4 10.5h16M9 15l2 2 4-4"/>'),
   'Tài khoản': net('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c.6-4 3.500-6 7.500-6s6.900 2 7.500 6"/>'),
@@ -181,7 +183,7 @@ async function vao() {
     toi = await goi('me');
     // App bị tắt giữa lúc gửi: lấy lại kết quả từng trang của đúng bài nháp này.
     if (bai.daGui) for (const j of await goi('jobs')) if (j.id === bai.id + '_' + j.pageId) kq[j.pageId] = dat(TT[j.st] ? (j.st === 'sending' ? 'unknown' : j.st) : 'error', { link: j.link, loi: j.err });
-    bai.trang = bai.trang.filter(id => toi.pages.some(p => p.id === id && p.canPost)); const roi = xongHet(); veSoan(); guiCho();
+    bai.trang = bai.trang.filter(id => toi.pages.some(p => p.id === id && p.canPost)); const roi = xongHet(); roi || nhapBan() || Object.keys(kq).length ? veSoan() : veNha(true); guiCho();
     if (roi) bao('Bài trước đã gửi xong. Xem ở mục Lịch.');
     else if (Object.keys(kq).length) { bao('Bài này đang gửi dở. Bấm Kiểm tra từng trang để xem.'); } else if (bai.soAnh && !anh.length) bao('Nháp trước có ' + bai.soAnh + ' ảnh. Hãy chọn lại ảnh.');
   }
@@ -192,12 +194,12 @@ async function vao() {
 let tabCu = -1;
 function khung(ten, muc, ...con) {
   const moi = man !== ten; man = ten; if (moi) ghi('Mở ' + ten);
-  const so = ['Soạn bài', 'Lịch', 'Tài khoản'].indexOf(muc), vet = h('span', { class: 'vet', style: '--i:' + (tabCu < 0 ? so : tabCu) });
+  const so = ['Trang chủ', 'Soạn bài', 'Lịch', 'Tài khoản'].indexOf(muc), vet = h('span', { class: 'vet', style: '--i:' + (tabCu < 0 ? so : tabCu) });
   const tab = (t, fn) => h('button', { type: 'button', class: 'tab', 'data-ten': 'Tab ' + t, 'aria-current': t === muc && 'page', disabled: dangGui, onclick: fn }, hinh(HINH[t]), t);
   app.replaceChildren(
     h('header', { class: 'dau' }, hinh(HINH.song), h('img', { src: 'logo.svg', alt: '' }), h('div', {}, h('h1', {}, ten), h('small', {}, (DEMO ? 'BẢN MẪU, KHÔNG ĐĂNG THẬT · ' : '') + toi.name))),
     h('main', { class: 'than' + (moi ? ' vao' : '') }, ...con),
-    h('div', { class: 'day' }, h('nav', { 'aria-label': 'Mục chính' }, vet, tab('Soạn bài', veSoan), tab('Lịch', () => veLich(true)), tab('Tài khoản', veTk))));
+    h('div', { class: 'day' }, h('nav', { 'aria-label': 'Mục chính' }, vet, tab('Trang chủ', () => veNha(true)), tab('Soạn bài', veSoan), tab('Lịch', () => { locLich = { loai: '', ngay: '' }; veLich(true); }), tab('Tài khoản', veTk))));
   app.querySelectorAll('textarea').forEach(cao);
   if (moi) scrollTo(0, 0);
   if (tabCu !== so) requestAnimationFrame(() => vet.style.setProperty('--i', so));
@@ -211,14 +213,14 @@ function veSoan() {
   viec = 'Soạn bài';
   const luoi = h('div', { class: 'anh' });
   const veAnh = () => luoi.replaceChildren(...anh.map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) }),
-    h('button', { type: 'button', 'aria-label': 'Bỏ ảnh ' + (i + 1), 'data-ten': 'Bỏ ảnh', onclick: () => { URL.revokeObjectURL(a.url); anh.splice(i, 1); sua('soAnh', anh.length); veAnh(); } }, h('span', {}, '×')))));
+    h('button', { type: 'button', 'aria-label': 'Bỏ ảnh ' + (i + 1), 'data-ten': 'Bỏ ảnh', onclick: () => { URL.revokeObjectURL(a.url); anh.splice(i, 1); sua('soAnh', anh.length); veAnh(); xemTruoc(); } }, h('span', {}, '×')))));
   veAnh();
   const nhacAnh = bai.soAnh && !anh.length ? h('p', { class: 'goiy' }, 'Nháp trước có ' + bai.soAnh + ' ảnh, cần chọn lại. ', nut('Đăng không ảnh', e => { sua('soAnh', 0); e.currentTarget.parentNode.remove(); }, 'phu nho')) : null;
   const chonAnh = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => {
     const chonLai = bai.daGui && bai.soAnh && !anh.length;      // mở lại app rồi chọn lại ảnh cũ: vẫn là bài đang gửi dở
     for (const f of [...e.target.files]) {
       if (anh.length >= 30) { bao('Mỗi bài tối đa 30 ảnh.'); break; }
-      try { const b = await nhoAnh(f, 2048, 3.6e6); anh.push({ b, url: URL.createObjectURL(b), id: {} }); veAnh(); }
+      try { const b = await nhoAnh(f, 2048, 3.6e6); anh.push({ b, url: URL.createObjectURL(b), id: {} }); veAnh(); xemTruoc(); }
       catch { bao('Không đọc được ảnh ' + f.name + '. Hãy đổi sang JPG.'); }
     }
     if (chonLai) { bai.soAnh = anh.length; luuNhap(); } else sua('soAnh', anh.length);
@@ -226,25 +228,42 @@ function veSoan() {
   } });
   const docLuc = () => bai.luc ? 'Bài sẽ lên lúc ' + gio(Date.parse(bai.luc + ':00+07:00')) : '';
   const lucDoc = h('p', { style: 'margin:10px 0 0;font-weight:700', 'aria-live': 'polite' }, docLuc());
-  const lucO = h('input', { type: 'datetime-local', id: 'luc', 'data-ten': 'Giờ hẹn', value: bai.luc, onchange: e => { sua('luc', e.target.value); lucDoc.textContent = docLuc(); } });
+  const lucO = h('input', { type: 'datetime-local', id: 'luc', 'data-ten': 'Giờ hẹn', value: bai.luc, onchange: e => { sua('luc', e.target.value); lucDoc.textContent = docLuc(); xemTruoc(); } });
   const lucKhoi = h('div', { hidden: !bai.hen }, h('label', { class: 'nhan', for: 'luc' }, 'Giờ đăng (giờ Việt Nam)'), lucO, lucDoc, h('p', { class: 'goiy' }, 'Từ 12 phút đến 29 ngày kể từ bây giờ.'));
   const che = (t, v) => h('button', { type: 'button', 'data-ten': t, 'aria-pressed': String(bai.hen === v), onclick: e => { sua('hen', v); lucKhoi.hidden = !v; [...e.currentTarget.parentNode.children].forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } }, t);
-  khung('Soạn bài', 'Soạn bài',
-    the(h('label', { class: 'nhan', for: 'msg' }, 'Nội dung'),
-      h('textarea', { id: 'msg', 'data-ten': 'Ô nội dung', placeholder: 'Dán hoặc viết nội dung bài', oninput: e => { bai.rieng = {}; sua('msg', e.target.value); } }, bai.msg),
-      luoi, nhacAnh, chonAnh, h('div', { style: 'margin-top:12px' }, nut('Thêm ảnh', () => chonAnh.click(), 'phu rong'))),
-    the(h('label', { class: 'nhan', for: 'cm' }, 'Bình luận đầu tiên'),
-      h('textarea', { id: 'cm', class: 'ngan', 'data-ten': 'Ô bình luận', placeholder: 'Link đăng ký, thông tin liên hệ. Để trống nếu không cần.', oninput: e => { bai.rieng = {}; sua('cm', e.target.value); } }, bai.cm)),
-    the(h('h2', {}, 'Đăng lên trang'), ...(toi.pages.length ? toi.pages.map(nutTrang) : [h('p', {}, 'Tài khoản này chưa có trang nào. Vào Tài khoản, bấm Tải lại danh sách trang, hoặc đăng nhập lại và chọn đủ trang.')])),
+  const gon = toi.pages.length > 6 && !moTrang, hienT = gon ? toi.pages.filter((p, i) => i < 4 || bai.trang.includes(p.id)) : toi.pages;
+  const duoc = toi.pages.filter(p => p.canPost);
+  khung('Soạn bài', 'Soạn bài', h('div', { class: 'hai' }, h('div', {},
+    the(h('div', { class: 'tren' }, h('h2', {}, 'Đăng lên trang'), duoc.length > 1 && h('button', { type: 'button', class: 'lkx', 'data-ten': 'Chọn tất cả trang', onclick: () => { bai.trang = duoc.every(p => bai.trang.includes(p.id)) ? [] : duoc.map(p => p.id); moTrang = true; luuNhap(); veSoan(); } }, duoc.every(p => bai.trang.includes(p.id)) ? 'Bỏ chọn hết' : 'Chọn tất cả')),
+      h('div', { class: 'luoiTrang' }, ...(toi.pages.length ? hienT.map(nutTrang) : [h('p', {}, 'Tài khoản này chưa có trang nào. Vào Tài khoản, bấm Tải lại danh sách trang, hoặc đăng nhập lại và chọn đủ trang.')])),
+      gon && hienT.length < toi.pages.length && h('button', { type: 'button', class: 'lkx rong', onclick: () => { moTrang = true; veSoan(); } }, 'Xem đủ ' + toi.pages.length + ' trang')),
+    the(h('h2', {}, 'Hình ảnh'), luoi, nhacAnh, chonAnh, h('button', { type: 'button', class: 'tha', 'data-ten': 'Thêm ảnh', onclick: () => chonAnh.click() }, hinh(HINH.anh), h('span', {}, 'Thêm ảnh'))),
+    the(h('label', { class: 'nhan dam', for: 'msg' }, 'Nội dung'),
+      h('textarea', { id: 'msg', 'data-ten': 'Ô nội dung', placeholder: 'Dán hoặc viết nội dung bài', oninput: e => { bai.rieng = {}; sua('msg', e.target.value); xemTruoc(); } }, bai.msg),
+      h('label', { class: 'nhan dam', style: 'margin-top:18px', for: 'cm' }, 'Bình luận đầu tiên'),
+      h('textarea', { id: 'cm', class: 'ngan', 'data-ten': 'Ô bình luận', placeholder: 'Link đăng ký, thông tin liên hệ. Để trống nếu không cần.', oninput: e => { bai.rieng = {}; sua('cm', e.target.value); xemTruoc(); } }, bai.cm)),
     the(h('h2', {}, 'Thời gian'), h('div', { class: 'chon' }, che('Đăng ngay', false), che('Hẹn lịch', true)), lucKhoi),
-    nut('Kiểm tra từng trang', () => { const l = loiSoan(); l ? bao(l) : veKiem(); }, 'rong'));
+    nut('Kiểm tra từng trang', () => { const l = loiSoan(); l ? bao(l) : veKiem(); }, 'rong')),
+    h('aside', { class: 'truoc', 'aria-label': 'Xem trước' }, h('h2', {}, 'Xem trước'), h('div', { id: 'truoc' }))));
+  xemTruoc();
+}
+let moTrang = false;
+const chuCai = t => { const w = t.trim().split(/\s+/); return ((w[0]?.[0] || '') + (w.length > 1 ? w.at(-1)[0] : '')).toUpperCase(); };
+/** Ảnh xếp như bài trên Facebook: tối đa 5 ô, ô cuối ghi số ảnh còn lại. */
+const boAnh = () => anh.length > 0 && h('div', { class: 'bo n' + Math.min(5, anh.length) }, anh.slice(0, 5).map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) }), i === 4 && anh.length > 5 && h('b', {}, '+' + (anh.length - 5)))));
+const dauFb = (p, r) => h('div', { class: 'fbd' }, h('span', { class: 'av', 'aria-hidden': 'true' }, chuCai(p.name)), h('div', {}, h('h3', {}, p.name), h('small', {}, bai.hen && lucMs() ? gio(lucMs()) : 'Vừa xong')), r && h('span', { class: 'tt ' + r.lop }, r.chu));
+/** Khung xem trước bên phải, chỉ hiện trên màn hình rộng. */
+function xemTruoc() {
+  const o = $('#truoc'); if (!o) return;
+  const p = toi.pages.find(x => bai.trang.includes(x.id)) || { name: 'Trang của bạn' };
+  o.replaceChildren(h('section', { class: 'the fb' }, dauFb(p), h('p', { class: 'bai' }, bai.msg || 'Nội dung bài sẽ hiện ở đây.'), boAnh(), bai.cm.trim() && h('div', { class: 'fbc' }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('p', {}, h('b', {}, p.name), h('br'), bai.cm))));
 }
 function nutTrang(p) {
   const co = () => bai.trang.includes(p.id);
   const note = !p.canPost ? 'Bạn chưa có quyền đăng bài' : !p.canComment ? 'Đăng được, chưa có quyền bình luận' : '';
   return h('button', { type: 'button', class: 'trang', 'data-id': p.id, 'data-ten': 'Chọn trang', disabled: !p.canPost, 'aria-pressed': String(co()), onclick: e => {
-    bai.trang = co() ? bai.trang.filter(x => x !== p.id) : [...bai.trang, p.id]; luuNhap(); e.currentTarget.setAttribute('aria-pressed', String(co()));
-  } }, h('span', { class: 'o', 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, p.name), note && h('small', {}, note)));
+    bai.trang = co() ? bai.trang.filter(x => x !== p.id) : [...bai.trang, p.id]; luuNhap(); e.currentTarget.setAttribute('aria-pressed', String(co())); xemTruoc();
+  } }, h('span', { class: 'o', 'data-c': chuCai(p.name), 'aria-hidden': 'true' }, '✓'), h('span', {}, h('b', {}, p.name), note && h('small', {}, note)));
 }
 const lucMs = () => bai.hen && bai.luc ? Date.parse(bai.luc + ':00+07:00') : 0;
 function loiSoan() {
@@ -284,9 +303,9 @@ function veKiem() {
       const n = noiDung(p.id), r = kq[p.id], khoaO = xong(p.id) || dangGui || (r && r.st === 'unknown');
       const o = (k, ten, l) => [h('label', { class: 'nhan', style: 'margin-top:12px', for: k + p.id }, ten), h('textarea', { id: k + p.id, class: l, 'data-ten': ten, readonly: khoaO, oninput: e => { bai.rieng[p.id] = { ...bai.rieng[p.id], [k]: e.target.value }; luuNhap(); kiemLai(); } }, n[k])];
       loiO[p.id] = h('p', { class: 'loi', role: 'alert' });
-      return the(h('div', { class: 'tren' }, h('h3', {}, p.name), r && h('span', { class: 'tt ' + r.lop }, r.chu)),
+      return h('section', { class: 'the fb' }, dauFb(p, r),
         r?.loi && h('p', { class: 'loi' }, r.loi), ...o('msg', 'Nội dung', ''),
-        anh.length > 0 && h('div', { class: 'anh' }, anh.map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) })))),
+        boAnh(),
         ...o('cm', 'Bình luận đầu tiên', 'ngan'), loiO[p.id],
         r?.link && r.st === 'posted' && h('a', { class: 'nut phu nho', style: 'margin-top:10px', href: r.link, target: '_blank', rel: 'noopener' }, 'Mở bài trên Facebook'));
     }),
@@ -352,12 +371,45 @@ async function guiHet(ds) {
   bao(hong ? hong + ' trang chưa xong. Xem lý do rồi bấm gửi lại.' : bai.hen ? 'Đã hẹn lịch xong.' : 'Đã đăng xong.');
 }
 
+/* ---------- Trang chủ ---------- */
+async function veNha(tai) {
+  viec = 'Xem trang chủ';
+  const ds = lich || [], can = ds.filter(canXem), sap = ds.filter(j => j.st === 'scheduled').sort((a, b) => a.when - b.when);
+  const dong = (j, phu) => h('button', { type: 'button', class: 'dong', 'data-ten': 'Mở lịch', onclick: () => { locLich = { loai: canXem(j) ? 'can' : 'hen', ngay: '' }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(j.page)), h('span', {}, h('b', {}, j.page), h('small', {}, phu), h('em', {}, j.msg.replace(/\s+/g, ' ').slice(0, 70) || 'Bài ảnh')));
+  khung('Trang chủ', 'Trang chủ',
+    h('section', { class: 'the chinh' }, h('h2', {}, nhapBan() ? 'Bạn đang soạn dở một bài' : 'Hôm nay đăng gì?'), nhapBan() && h('p', {}, (bai.msg.trim() || 'Bài ảnh').replace(/\s+/g, ' ').slice(0, 90)), nut(nhapBan() ? 'Soạn tiếp' : 'Tạo bài', veSoan, 'vang rong')),
+    loiLich && h('p', { class: 'loi' }, loiLich),
+    can.length > 0 && the(h('h2', {}, 'Cần bạn xem lại'), ...can.slice(0, 3).map(j => dong(j, j.cst === 'fail' && j.st === 'posted' ? 'Bình luận chưa gửi được' : TT[j.st]?.[0] || ''))),
+    the(h('h2', {}, 'Sắp đăng'), ...(sap.length ? sap.slice(0, 3).map(j => dong(j, gio(j.when * 1000))) : [h('p', { class: 'goiy' }, lich ? 'Chưa có bài nào được hẹn.' : 'Đang tải')]), sap.length > 3 && nut('Xem cả ' + sap.length + ' bài', () => { locLich = { loai: 'hen', ngay: '' }; veLich(); }, 'phu nho')),
+    the(h('h2', {}, 'Trang của bạn'), ...toi.pages.map(p => { const cua = ds.filter(j => j.pageId === p.id), n = cua.filter(j => j.st === 'scheduled').length, cuoi = cua.filter(j => j.st === 'posted').sort((a, b) => (b.when || b.created / 1000) - (a.when || a.created / 1000))[0];
+      return h('div', { class: 'dong' }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('span', {}, h('b', {}, p.name), h('small', {}, !p.canPost ? 'Bạn chưa có quyền đăng bài' : lich ? (n ? n + ' bài đang hẹn' : 'Chưa hẹn bài') + (cuoi ? ' · đăng gần nhất ' + gio(cuoi.when ? cuoi.when * 1000 : cuoi.created) : '') : ''))); })));
+  if (!tai) return;
+  try { lich = await goi('jobs'); loiLich = ''; } catch (x) { if (!phien) return; loiLich = x.message; lich = lich || []; }
+  if (man === 'Trang chủ' && phien) veNha(false);
+}
+
 /* ---------- Lịch ---------- */
+const canXem = j => ['error', 'unknown'].includes(j.st) || (j.st === 'posted' && j.cst === 'fail');
+const ngayVn = ms => new Date(ms).toLocaleDateString('en-CA', VN);
+let locLich = { loai: '', ngay: '' };
+const LOC = [['', 'Tất cả', () => true], ['hen', 'Đã hẹn', j => j.st === 'scheduled'], ['dang', 'Đã đăng', j => j.st === 'posted'], ['can', 'Cần xem', canXem]];
+/** Dải 30 ngày tới, chấm vàng là ngày có bài hẹn. */
+function daiNgay() {
+  const co = {}; (lich || []).filter(j => j.st === 'scheduled').forEach(j => { const k = ngayVn(j.when * 1000); co[k] = (co[k] || 0) + 1; });
+  return h('div', { class: 'ngay', role: 'group', 'aria-label': 'Chọn ngày' }, Array.from({ length: 30 }, (_, i) => { const t = Date.now() + i * 864e5, k = ngayVn(t), [, m, d] = k.split('-');
+    return h('button', { type: 'button', 'data-ten': 'Chọn ngày', 'aria-pressed': String(locLich.ngay === k), 'aria-label': gio(t).split(' ').slice(1).join(' ') + (co[k] ? ', ' + co[k] + ' bài hẹn' : ''), onclick: () => { cuonNgay = $('.ngay').scrollLeft; locLich = locLich.ngay === k ? { loai: '', ngay: '' } : { loai: 'hen', ngay: k }; veLich(false); } },
+      h('small', {}, i ? new Date(t).toLocaleDateString('vi-VN', { ...VN, weekday: 'narrow' }) : 'Nay'), h('b', {}, String(+d)), h('i', { class: co[k] ? 'co' : '' }), h('small', {}, +d === 1 || !i ? 'Th' + +m : '\u00a0')); }));
+}
+let cuonNgay = 0;
 async function veLich(tai) {
   viec = 'Xem lịch';
+  const hien = (lich || []).filter(LOC.find(x => x[0] === locLich.loai)[2]).filter(j => !locLich.ngay || ngayVn(j.when * 1000) === locLich.ngay);
+  if (locLich.loai === 'hen') hien.sort((a, b) => a.when - b.when);
   khung('Lịch', 'Lịch', h('div', { class: 'tren', style: 'margin-bottom:12px' }, h('h2', { style: 'margin:0' }, 'Bài đã gửi'), h('button', { type: 'button', class: 'tron', 'aria-label': 'Tải lại', 'data-ten': 'Tải lại lịch', onclick: () => veLich(true) }, hinh(HINH.tai))),
     loiLich && h('p', { class: 'loi' }, loiLich),
-    ...(lich ? lich.length ? lich.map(theBai) : [the(h('p', { style: 'margin:0' }, 'Chưa có bài nào. Bài bạn đăng hoặc hẹn sẽ hiện ở đây.'))] : [h('p', {}, 'Đang tải')]));
+    daiNgay(), h('div', { class: 'loc' }, LOC.map(([k, t, f]) => { const n = (lich || []).filter(f).length; return h('button', { type: 'button', 'data-ten': 'Lọc ' + t, 'aria-pressed': String(locLich.loai === k), onclick: () => { locLich = { loai: k, ngay: '' }; veLich(false); } }, t + (k && n ? ' ' + n : '')); })),
+    ...(!lich ? [h('p', {}, 'Đang tải')] : hien.length ? hien.map(theBai) : [the(h('p', { style: 'margin:0' }, lich.length ? 'Không có bài nào ở mục này.' : 'Chưa có bài nào. Bài bạn đăng hoặc hẹn sẽ hiện ở đây.'))]));
+  $('.ngay').scrollLeft = cuonNgay;
   if (!tai) return;
   try { lich = await goi('jobs'); loiLich = ''; } catch (x) { if (!phien) return; loiLich = x.message; lich = lich || []; }
   if (man === 'Lịch') veLich(false);
@@ -365,8 +417,8 @@ async function veLich(tai) {
 function theBai(j) {
   const [chu, l] = TT[j.st] || [j.st, ''];
   const cm = { wait: j.st === 'scheduled' ? 'Bình luận sẽ gửi sau khi bài lên vài phút' : 'Bình luận đang chờ gửi', done: 'Đã gửi bình luận', fail: 'Bình luận chưa gửi được' }[['posted', 'scheduled'].includes(j.st) && j.cst];
-  return the(h('div', { class: 'tren' }, h('h3', {}, j.page), h('span', { class: 'tt ' + l }, chu)),
-    h('p', { class: 'goiy' }, (j.when ? 'Hẹn ' + gio(j.when * 1000) : gio(j.created)) + (j.photos ? ' · ' + j.photos + ' ảnh' : '') + ' · ' + j.by),
+  return the(h('div', { class: 'fbd' }, h('span', { class: 'av', 'aria-hidden': 'true' }, chuCai(j.page)), h('div', {}, h('h3', {}, j.page), h('small', {}, (j.when ? 'Hẹn ' + gio(j.when * 1000) : gio(j.created)))), h('span', { class: 'tt ' + l }, chu)),
+    h('p', { class: 'goiy' }, (j.photos ? j.photos + ' ảnh · ' : '') + j.by),
     h('p', { class: 'bai' }, j.msg.length > 220 ? j.msg.slice(0, 220) + '…' : j.msg),
     cm && h('p', { class: 'goiy' }, cm), (j.err || j.cerr) && h('p', { class: 'loi' }, j.err || j.cerr), j.cancelBy && h('p', { class: 'goiy' }, 'Người xóa: ' + j.cancelBy),
     h('div', { class: 'hang', style: 'margin-top:12px' },
@@ -462,7 +514,7 @@ function bongBong() {
   const p = kho.get('bong') || { x: 1, y: 1 };
   const b = h('button', { id: 'bong', type: 'button', 'aria-label': 'Góp ý hoặc báo lỗi' });
   b.append(hinh(net('<path d="M12 4c5 0 8.500 3 8.500 7s-3.500 7-8.500 7c-1 0-2-.1-2.900-.4L5 20l.8-3.600C4.300 15 3.500 13.200 3.500 11 3.500 7 7 4 12 4z"/><path d="M8.500 11h.01M12 11h.01M15.500 11h.01"/>')));
-  const dat = () => { b.style.left = 8 + p.x * (innerWidth - 70) + 'px'; b.style.top = 70 + p.y * (innerHeight - 232) + 'px'; };
+  const dat = () => { b.style.left = 8 + p.x * (document.documentElement.clientWidth - 70) + 'px'; b.style.top = 70 + p.y * (innerHeight - 232) + 'px'; };
   let bd = null, keo = false; const kep = v => Math.min(1, Math.max(0, v));
   b.addEventListener('pointerdown', e => { bd = [e.clientX, e.clientY]; keo = false; b.setPointerCapture(e.pointerId); });
   b.addEventListener('pointermove', e => { if (!bd) return; if (Math.hypot(e.clientX - bd[0], e.clientY - bd[1]) > 8) keo = true; if (keo) { p.x = kep((e.clientX - 35) / (innerWidth - 70)); p.y = kep((e.clientY - 98) / (innerHeight - 232)); dat(); } });
