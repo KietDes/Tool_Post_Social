@@ -96,6 +96,18 @@ T('Góp ý', () => { const f = { kind: 'Báo lỗi', desc: 'Lỗi <img src=x> @a
   GL.S.riengTu = false; GL.S.cache = {}; goi('feedback', f); dung(GL.S.issues.length === 2, 'kho công khai thì không gửi'); GL.S.riengTu = true; GL.lech += 700000; chayNgam(); dung(GL.S.issues.length === 3, 'chạy ngầm gửi lại góp ý còn kẹt');
   for (let k = 0; k < 80; k++) goi('feedback', f); dung(goi('feedback', f).code === 'LIMIT', 'chặn gửi dồn dập'); });
 T('Dữ liệu hỏng', () => { const a = vao('A'); dung(JSON.parse(doPost({ postData: { contents: '{{' } }).s).ok === false && JSON.parse(doPost({}).s).ok === false, 'yêu cầu hỏng không làm sập'); dung(goi('publish', { requestId: rid(), pageId: '1001', message: { a: 1 }, photos: 'abc' }, a).code !== undefined, 'kiểu dữ liệu sai'); });
+T('Lịch đủ nguồn', () => { const a = vao('A'), b = vao('B'), L = (tk, q = {}) => goi('lichTrang', { fresh: true, ...q }, tk).data, p1 = r => r.find(x => x.pageId === '1001'), ng = (id, x) => { GL.S.bai[id] = { pid: '1001', message: 'Bài ngoài', dinh: [], hen: 0, t: sau(0), cm: [], ...x }; };
+  bai(a, { when: sau(7200), message: 'Của app' }); bai(a, { message: 'Đăng ngay' }); ng('1001_n1', { hen: sau(9000) }); ng('1001_n2', { message: 'Đã đăng nơi khác' }); let r = p1(L(a));
+  dung(r.ds.length === 2 && r.ds.every(x => x.ngoai) && r.ds.find(x => x.st === 'scheduled').when === B(2).hen && !r.mat.length, 'chỉ thêm bài ngoài app, không lặp bài của app');
+  dung(L(a).length === 10 && !L(b).some(x => x.pageId === '1001') && !L(b, { pages: ['1001'] }).length, 'mỗi tài khoản chỉ đọc trang mình quản lý'); dung(!/EAA/.test(JSON.stringify(L(a))), 'không lộ mã Facebook');
+  const g = B(0); g.hen += 3600; L(a); dung(goi('jobs', {}, a).data.find(x => x.msg === 'Của app').when === g.hen, 'đổi giờ trên Facebook thì app theo giờ mới');
+  const k0 = Object.keys(GL.S.bai)[0]; GL.lech = 400000; delete GL.S.bai[k0]; r = p1(L(a)); dung(r.mat.length === 1, 'bài hẹn bị xóa ở nơi khác: báo ngay trong lịch');
+  GL.loi = [{ khop: /1001\/scheduled_posts/, kieu: { code: 200, http: 403 }, lan: 1 }]; const l2 = L(a); dung(p1(l2).loi && !p1(l2).mat.length && l2.filter(x => x.loi).length === 1, 'một trang lỗi không làm hỏng trang khác'); });
+T('Bài hẹn đổi mã khi đăng', () => { const a = vao('A'); bai(a, { when: sau(3600), message: 'Đổi mã' }); const k = Object.keys(GL.S.bai)[0]; GL.S.bai['1001_moi2'] = GL.S.bai[k]; delete GL.S.bai[k]; GL.lech = 3700000; dung(!goi('lichTrang', { fresh: true, pages: ['1001'] }, a).data[0].ds.length, 'không hiện một bài thành hai'); });
+T('Kiểm tra cài đặt', () => { GL.hen_ = true; GL.S.props.APP_URL = 'https://kietdes.github.io/Tool_Post_Social/'; let r = kiemTraCaiDat(); dung(/SẴN SÀNG/.test(r.at(-1)), 'cài đủ thì báo sẵn sàng: ' + r.filter(x => /CHƯA/.test(x)));
+  GL.S.props.FB_APP_SECRET = 'bimat '; r = kiemTraCaiDat(); dung(/CÒN/.test(r.at(-1)) && r.some(x => /CHƯA.*khoảng trắng.*FB_APP_SECRET/.test(x)) && r.some(x => /CHƯA.*App Secret đúng/.test(x)), 'dán sai mã thì chỉ đúng chỗ');
+  GL.S.props.APP_URL = 'http://x'; dung(kiemTraCaiDat().some(x => /CHƯA.*Địa chỉ app/.test(x)), 'địa chỉ app sai'); dung(!/bimat|AIza|github_pat|khoaPtk/.test(JSON.stringify(kiemTraCaiDat())), 'nhật ký không có mã bí mật');
+  const k = goi('khoe').data; dung(k.ver && k.cai && k.ai && !/bimat|AIza/.test(JSON.stringify(k)), 'app hỏi được tình trạng máy chủ, không lộ mã'); });
 
 const hong = kq.filter(x => x.startsWith('HỎNG'));
 const ra = `TỔNG ${kq.length}, HỎNG ${hong.length}\n` + (hong.length ? hong.join('\n') : kq.join('\n'));

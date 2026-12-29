@@ -27,12 +27,13 @@ Tạo một Trang mới, ví dụ "TKUP thử nghiệm". Chưa dùng trang LHU �
 4. Mở phần **Settings** của **Facebook Login for Business** (hoặc **Facebook Login**), điền địa chỉ app vào **Valid OAuth Redirect URIs**, có dấu `/` ở cuối. Lưu.
 5. Nếu ứng dụng dùng **Facebook Login for Business**: mở **Configurations → Create**, chọn loại mã **User access token**, chọn 6 quyền ở trên, lưu và ghi lại **Configuration ID**.
 6. Mở **App settings → Basic**: điền **Privacy Policy URL** bằng địa chỉ chính sách ở trên, **User data deletion** bằng địa chỉ đó thêm `#xoa`, và tải `docs/icon-1024.png` làm biểu tượng.
-7. Giữ trang này mở để lấy **App ID** và **App Secret**.
+7. Chuyển **App Mode** từ *Development* sang **Live**. Theo tài liệu Meta, bài đăng khi còn ở *Development* chỉ người có vai trò trong ứng dụng nhìn thấy. Nếu Meta đòi thêm giấy tờ ở bước này, dừng lại và chụp màn hình gửi Claude.
+8. Giữ trang này mở để lấy **App ID** và **App Secret**.
 
 ## Bước 4. Tạo máy chủ trên Google
 1. Đăng nhập **Gmail cá nhân** đã bật xác minh 2 bước. Mở `https://script.google.com`, bấm **New project**, đặt tên `TKUP Post`.
-2. Mở `Code.gs`, xóa hết, dán toàn bộ nội dung file `server/Code.gs`.
-3. **Project Settings**: tích **Show "appsscript.json"**. Quay lại Editor, thay nội dung `appsscript.json` bằng file `server/appsscript.json`.
+2. Mở `Code.gs`, xóa hết, dán toàn bộ nội dung file `server/Code.gs`. Chép nhanh: mở `https://raw.githubusercontent.com/KietDes/Tool_Post_Social/main/server/Code.gs`, bấm Ctrl+A rồi Ctrl+C.
+3. **Project Settings**: tích **Show "appsscript.json"**. Quay lại Editor, thay nội dung `appsscript.json` bằng file `server/appsscript.json` (`https://raw.githubusercontent.com/KietDes/Tool_Post_Social/main/server/appsscript.json`).
 4. **Project Settings → Script Properties**, thêm:
 
 | Property | Value |
@@ -43,7 +44,8 @@ Tạo một Trang mới, ví dụ "TKUP thử nghiệm". Chưa dùng trang LHU �
 | `FB_CONFIG_ID` | Configuration ID, chỉ khi có ở bước 3.5 |
 
 5. Ở Editor, chọn hàm `caiDat`, bấm **Run**. Google hỏi quyền thì xem và đồng ý. Đây là mã của bạn nên Google có thể cảnh báo ứng dụng chưa xác minh.
-6. **Deploy → New deployment → Web app**. *Execute as*: **Me**. *Who has access*: **Anyone**. Bấm **Deploy** và chép địa chỉ kết thúc bằng `/exec`.
+6. Chọn hàm `kiemTraCaiDat`, bấm **Run**, xem **Execution log**. Dòng cuối phải là **SẴN SÀNG**. Dòng nào ghi *CHƯA ĐƯỢC* thì sửa đúng chỗ đó rồi chạy lại. Dòng *BỎ QUA* là phần không bắt buộc.
+7. **Deploy → New deployment → Web app**. *Execute as*: **Me**. *Who has access*: **Anyone**. Bấm **Deploy** và chép địa chỉ kết thúc bằng `/exec`.
 
 "Anyone" là cần thiết để app gọi được máy chủ. Người lạ gọi vào vẫn phải qua đăng nhập Facebook.
 
@@ -77,7 +79,8 @@ Thử trên trang thử nghiệm, theo thứ tự:
 2. Đăng ngay một bài chữ có bình luận, rồi một album 3 ảnh.
 3. Hẹn một bài sau 15 phút, rồi hẹn và xóa một bài khác.
 4. Cho AI viết một bài từ 2 ảnh, đối chiếu xem AI có thêm chi tiết không có thật không.
-5. **Quan trọng nhất:** mở bài bằng tài khoản Facebook khác, không quản lý trang và không có vai trò trong ứng dụng. Ghi lại có thấy bài hay không.
+5. Trong Business Suite, hẹn một bài trên trang thử nghiệm. Mở mục **Lịch** trong app, bấm tải lại: bài đó phải hiện với chữ *Đặt ngoài TKUP Post*. Nếu không hiện thì báo Claude.
+6. **Quan trọng nhất:** mở bài bằng tài khoản Facebook khác, không quản lý trang và không có vai trò trong ứng dụng. Ghi lại có thấy bài hay không.
 
 ## Thêm tài khoản khác (tài khoản B)
 Trong ứng dụng Meta: **App roles → Roles → Add people**, chọn vai trò **Tester**. Người đó phải chấp nhận lời mời.
@@ -87,4 +90,4 @@ Trong ứng dụng Meta: **App roles → Roles → Add people**, chọn vai trò
 - **Android:** mở bằng Chrome → menu ba chấm → **Thêm vào màn hình chính** hoặc **Cài đặt ứng dụng**.
 
 ## Khi máy chủ có bản mới
-Dán lại `server/Code.gs` và `server/appsscript.json`, chạy lại hàm `caiDat` (đồng ý thêm quyền nếu Google hỏi), rồi **Deploy → Manage deployments → bút chì → Version: New version → Deploy**. Không tạo deployment mới, vì địa chỉ `/exec` sẽ đổi.
+Dán lại `server/Code.gs` và `server/appsscript.json`, chạy lại hàm `caiDat` rồi `kiemTraCaiDat` (đồng ý thêm quyền nếu Google hỏi), rồi **Deploy → Manage deployments → bút chì → Version: New version → Deploy**. Không tạo deployment mới, vì địa chỉ `/exec` sẽ đổi.

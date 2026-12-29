@@ -9,7 +9,7 @@
 var GRAPH = 'https://graph.facebook.com/v27.0';
 var DIALOG = 'https://www.facebook.com/v27.0/dialog/oauth';
 var SCOPES = 'pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement,pages_read_user_content,business_management';
-var DAY = 86400000;
+var DAY = 86400000, VER = '0.5.0';
 var SESSION_DAYS = 30;
 var MIN_AHEAD = 10 * 60, MAX_AHEAD = 29 * 86400;   // giây; Reels chỉ cho 29 ngày nên dùng chung
 var MAX_COMMENT_TRY = 5;
@@ -34,16 +34,51 @@ function caiDat() {
   Logger.log('Cài đặt xong.');
 }
 
+/** Chạy sau caiDat(): kiểm từng phần và ghi ra nhật ký chỗ nào chưa đúng. Không ghi mã bí mật, không đăng gì. */
+function kiemTraCaiDat() {
+  var p = props_(), ra = [], hong = 0;
+  var thu = function (ten, batBuoc, fn) {
+    var loi = ''; try { loi = fn() || ''; } catch (e) { loi = redact_(String((e && (e.detail || e.msg || e.message)) || e)).slice(0, 200); }
+    if (loi && batBuoc) hong++;
+    ra.push((loi ? (batBuoc ? 'CHƯA ĐƯỢC  ' : 'BỎ QUA  ') : 'ĐẠT  ') + ten + (loi ? ': ' + loi : ''));
+  };
+  thu('Đủ mã Facebook', true, function () { var t = ['FB_APP_ID', 'FB_APP_SECRET', 'APP_URL'].filter(function (k) { return !p.getProperty(k); }); return t.length && 'thiếu ' + t.join(', '); });
+  thu('Mã không dính khoảng trắng', true, function () { var a = p.getProperties(), t = Object.keys(a).filter(function (k) { return /^[A-Z]/.test(k) && a[k] !== a[k].trim(); }); return t.length && 'dán lại ' + t.join(', '); });
+  thu('Địa chỉ app', true, function () { return !/^https:\/\/.+\/$/.test(p.getProperty('APP_URL') || '') && 'APP_URL phải bắt đầu bằng https:// và kết thúc bằng dấu /'; });
+  thu('App ID và App Secret đúng', true, function () { fb_('post', '/oauth/access_token', null, { client_id: p.getProperty('FB_APP_ID'), client_secret: p.getProperty('FB_APP_SECRET'), grant_type: 'client_credentials' }); });
+  thu('Bảng dữ liệu', true, function () { var t = ['jobs', 'feedback', 'luu', 'ptk'].filter(function (n) { return !sheet_(n); }); return t.length && 'chạy lại caiDat'; });
+  thu('Lịch chạy ngầm', true, function () { return !ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'chayNgam'; }) && 'chạy lại caiDat'; });
+  thu('Quyền Google Drive', true, function () { var id = luuAnh_('thu.txt', [116, 104, 117]); Drive.Files.update({ trashed: true }, id); });
+  thu('AI viết bài', false, function () {
+    if (!p.getProperty('GEMINI_KEY')) return 'chưa có GEMINI_KEY, làm ở bước 6c';
+    var r = UrlFetchApp.fetch('https://generativelanguage.googleapis.com/v1beta/models?pageSize=1', { method: 'get', muteHttpExceptions: true, headers: { 'x-goog-api-key': p.getProperty('GEMINI_KEY') } });
+    return r.getResponseCode() !== 200 && 'khóa chưa đúng (mã ' + r.getResponseCode() + ')';
+  });
+  thu('Kho góp ý', false, function () {
+    if (!p.getProperty('GH_REPO') || !p.getProperty('GH_TOKEN')) return 'chưa cài, làm ở bước 6';
+    var r = UrlFetchApp.fetch('https://api.github.com/repos/' + p.getProperty('GH_REPO'), { method: 'get', muteHttpExceptions: true, headers: { Authorization: 'Bearer ' + p.getProperty('GH_TOKEN'), Accept: 'application/vnd.github+json' } });
+    return r.getResponseCode() !== 200 ? 'mã GitHub chưa đúng' : JSON.parse(r.getContentText()).private !== true && 'kho phải để Private';
+  });
+  ra.push(hong ? 'CÒN ' + hong + ' CHỖ CẦN SỬA.' : 'SẴN SÀNG. Bước tiếp: Deploy.');
+  Logger.log(ra.join('\n'));
+  return ra;
+}
+
 /* ---------- Cổng vào ---------- */
-function doGet() { return json_({ ok: true, app: 'TKUP Post' }); }
+function doGet() { return json_({ ok: true, app: 'TKUP Post', ver: VER }); }
+/** App gọi khi mở để biết máy chủ có sống, có đúng bản không. Không trả về giá trị nào của phần cài đặt. */
+function khoe_() {
+  var p = props_();
+  return { ver: VER, cai: !!(p.getProperty('FB_APP_ID') && p.getProperty('FB_APP_SECRET') && p.getProperty('SHEET_ID')), ai: !!p.getProperty('GEMINI_KEY'), ptk: !!cache_().get('ptk_nhip') };
+}
 
 function doPost(e) {
   try {
     var q = JSON.parse(e.postData.contents);
-    var pub = { loginStart: loginStart_, loginFinish: loginFinish_, loginClaim: loginClaim_, feedback: feedback_, ptkMay: ptkMay_ };
+    var pub = { loginStart: loginStart_, loginFinish: loginFinish_, loginClaim: loginClaim_, feedback: feedback_, ptkMay: ptkMay_, khoe: khoe_ };
     var prv = { me: me_, uploadPhoto: uploadPhoto_, publish: publish_, jobs: jobs_, cancel: cancel_,
                 retryComment: retryComment_, logout: logout_, logoutAll: logoutAll_,
-                ptkGui: ptkGui_, ptkXem: ptkXem_, ptkLay: ptkLay_, ptkHuy: ptkHuy_, aiViet: aiViet_ };
+                ptkGui: ptkGui_, ptkXem: ptkXem_, ptkLay: ptkLay_, ptkHuy: ptkHuy_, aiViet: aiViet_, lichTrang: lichTrang_ };
     if (pub.hasOwnProperty(q.action)) return json_({ ok: true, data: pub[q.action](q) });
     if (!prv.hasOwnProperty(q.action)) fail_('BAD', 'Yêu cầu không hợp lệ.');
     return json_({ ok: true, data: prv[q.action](q, session_(q.token)) });
@@ -306,6 +341,60 @@ function jobs_(q, s) {
   var n = 0;      // mọi bài đang chờ + 100 bài đã xong gần nhất
   return rows_('jobs').map(function (r) { return r.o; }).filter(function (j) { return pg.hasOwnProperty(j.pid); })
     .sort(function (a, b) { return b.created - a.created; }).filter(function (j) { return pending_(j) || ++n <= 100; }).map(view_);
+}
+
+/** Mọi bài đang hẹn và mới đăng của trang, kể cả đặt ở Business Suite hay bởi người khác. Chỉ đọc. */
+function lichTrang_(q, s) {
+  var pg = pages_(s.uid, false), out = {}, can = [], C = cache_();
+  var ids = (Array.isArray(q.pages) ? q.pages.map(String) : Object.keys(pg)).filter(function (id) { return pg.hasOwnProperty(id); }).slice(0, 15);
+  ids.forEach(function (id) {
+    var c = !q.fresh && C.get('lt_' + s.uid + '_' + id);
+    if (c) out[id] = JSON.parse(c); else can.push(id);
+  });
+  if (can.length) {
+    limit_('lt_' + s.uid, 400);
+    var F = '?fields=id,message,created_time,scheduled_publish_time,permalink_url&limit=', rq = [], rs = null, mat = null;
+    can.forEach(function (id) { rq.push(fbGoi_('get', '/' + id + '/scheduled_posts' + F + '100', pg[id].t), fbGoi_('get', '/' + id + '/published_posts' + F + '25', pg[id].t)); });
+    try { rs = UrlFetchApp.fetchAll(rq); } catch (e) { mat = fbMat_(e); }
+    var hetHan = 0, dong = rows_('jobs');
+    can.forEach(function (id, k) {
+      var o = { hen: [], dang: [], loi: '', con: false };
+      try {
+        if (mat) throw mat;
+        var a = fbDoc_(rs[2 * k]), b = fbDoc_(rs[2 * k + 1]);
+        o.hen = (a.data || []).map(gonBai_); o.dang = (b.data || []).map(gonBai_); o.con = !!(a.paging && a.paging.next);
+      } catch (e) { o.loi = e.msg || 'Chưa đọc được bài.'; if (e.code === 'FB_TOKEN') hetHan++; }
+      out[id] = o;
+      if (!o.loi) { khopLich_(id, o.hen, dong); try { C.put('lt_' + s.uid + '_' + id, JSON.stringify(o), 120); } catch (e) { Logger.log('Quá lớn để nhớ tạm'); } }
+    });
+    if (hetHan && hetHan === ids.length) fail_('FB_TOKEN', 'Facebook yêu cầu đăng nhập lại.');
+  }
+  var cua = {}; rows_('jobs').forEach(function (r) { (cua[r.o.pid] = cua[r.o.pid] || []).push(r.o); });
+  return ids.map(function (id) {
+    var o = out[id], js = cua[id] || [], co = {}, moc = function (m, t) { return norm_(m).slice(0, 300) + '|' + t; };
+    js.forEach(function (j) { if (j.post) co[j.post] = 1; if (j.when && j.st !== 'canceled') co[moc(j.msg, j.when)] = 1; });
+    var trung = function (x) {      // Facebook có thể đổi mã bài khi đăng: so chữ và giờ lên trang
+      return js.some(function (j) { return j.st !== 'canceled' && j.st !== 'error' && Math.abs(x.at - (j.when ? j.when * 1000 : j.created)) < 900000 && norm_(j.msg).slice(0, 300) === norm_(x.msg).slice(0, 300); });
+    };
+    var ngoai = function (x) { return !co[x.id] && !(x.when && co[moc(x.msg, x.when)]) && !(!x.when && trung(x)); };
+    var coFb = {}; o.hen.forEach(function (x) { coFb[x.id] = 1; coFb[moc(x.msg, x.when)] = 1; });
+    var ve = function (st) { return function (x) { return { id: 'fb_' + x.id, pageId: id, page: pg[id].n, ngoai: true, st: st, msg: x.msg, when: st === 'scheduled' ? x.when : 0, created: x.at, link: x.link, cst: 'none' }; }; };
+    return { pageId: id, loi: o.loi, con: o.con, ds: o.hen.filter(ngoai).map(ve('scheduled')).concat(o.dang.filter(ngoai).map(ve('posted'))),
+      // bài app đã hẹn mà lịch của Facebook không còn: có thể bị xóa ở nơi khác
+      mat: o.loi || o.con ? [] : js.filter(function (j) { return j.st === 'scheduled' && j.when * 1000 > Date.now() + 120000 && Date.now() - j.tried > 300000 && !coFb[j.post] && !coFb[moc(j.msg, j.when)]; }).map(function (j) { return j.id; }) };
+  });
+}
+function gonBai_(x) {
+  var gio = function (v) { return !v ? 0 : /^\d+$/.test(String(v)) ? Number(v) : Math.floor(Date.parse(String(v).replace(/\+0000$/, 'Z')) / 1000) || 0; };
+  return { id: String(x.id), msg: String(x.message || '').slice(0, 700), when: gio(x.scheduled_publish_time), at: gio(x.created_time) * 1000, link: /^https:\/\/(www\.)?facebook\.com\//.test(x.permalink_url || '') ? x.permalink_url : 'https://www.facebook.com/' + x.id };
+}
+/** Có người đổi giờ bài hẹn ngay trên Facebook: app theo giờ mới, để bình luận đầu đi đúng lúc. */
+function khopLich_(pid, hen, dong) {
+  var gio = {}; hen.forEach(function (x) { if (x.when * 1000 > Date.now()) gio[x.id] = x.when; });
+  dong.forEach(function (r) {
+    var j = r.o, g = j.pid === pid && j.st === 'scheduled' && gio[j.post];
+    if (g && g !== j.when) try { patch_(j.id, function (x) { return x.st === 'scheduled' && x.post === j.post && x.when === j.when; }, { when: g }); } catch (e) { Logger.log('Máy chủ bận'); }
+  });
 }
 
 function cancel_(q, s) {
@@ -650,7 +739,7 @@ function again_(f) { try { gh_('post', '/issues/' + f.issue + '/comments', { bod
 function md_(s) { return String(s).replace(/[<>]/g, '').replace(/@/g, '@\u200b').replace(/\|/g, '/').replace(/\r?\n/g, ' ⏎ '); }
 
 /* ---------- Facebook ---------- */
-function fb_(method, path, token, body) {
+function fbGoi_(method, path, token, body) {
   var o = { method: method, muteHttpExceptions: true, headers: {} }, url = GRAPH + path;
   if (token) {
     o.headers.Authorization = 'Bearer ' + token;
@@ -659,9 +748,18 @@ function fb_(method, path, token, body) {
     else url += (url.indexOf('?') < 0 ? '?' : '&') + 'appsecret_proof=' + proof;
   }
   if (body) o.payload = body;
-  var r, code, d;
-  try { r = UrlFetchApp.fetch(url, o); code = r.getResponseCode(); d = JSON.parse(r.getContentText() || '{}'); }
-  catch (e) { throw { code: 'NET', msg: 'Mất kết nối tới Facebook.', unsure: true, detail: redact_(String(e)).slice(0, 300) }; }
+  o.url = url;
+  return o;
+}
+function fb_(method, path, token, body) {
+  var o = fbGoi_(method, path, token, body), url = o.url, r; delete o.url;
+  try { r = UrlFetchApp.fetch(url, o); } catch (e) { throw fbMat_(e); }
+  return fbDoc_(r);
+}
+function fbMat_(e) { return { code: 'NET', msg: 'Mất kết nối tới Facebook.', unsure: true, detail: redact_(String(e)).slice(0, 300) }; }
+function fbDoc_(r) {
+  var code, d;
+  try { code = r.getResponseCode(); d = JSON.parse(r.getContentText() || '{}'); } catch (e) { throw fbMat_(e); }
   if (code < 400 && !(d && d.error)) return d;
   var x = (d && d.error) || {}, n = x.code, err = { code: 'FB', fb: n, sub: x.error_subcode, unsure: code >= 500 || n === 1 || n === 2,
     detail: redact_('FB ' + (n || code) + '/' + (x.error_subcode || '-') + ': ' + (x.message || '')).slice(0, 300) };

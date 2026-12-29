@@ -65,7 +65,13 @@ function sua(k, v) {
 
 /* ---------- Gọi máy chủ ---------- */
 class Loi extends Error { constructor(o) { super(o.msg); this.code = o.code; this.detail = o.detail || ''; } }
+const CHI_DOC = ['me', 'jobs', 'lichTrang', 'khoe', 'ptkXem'];
+/** Lệnh chỉ đọc gặp mạng chập chờn thì tự thử thêm một lần. Lệnh đăng không tự lặp. */
 async function goi(action, q = {}) {
+  try { return await goi1(action, q); }
+  catch (e) { if (e.code !== 'MANG' || !CHI_DOC.includes(action)) throw e; await new Promise(r => setTimeout(r, 900)); return goi1(action, q); }
+}
+async function goi1(action, q) {
   let d;
   try {
     if (DEMO) d = await window.TKUP_DEMO.goi({ ...q, action, token: phien?.token });
@@ -100,7 +106,7 @@ async function moPhien(pin) {
     return JSON.parse(new TextDecoder().decode(c));
   } catch { p.sai++; kho.set('phien', p.sai >= 5 ? null : p); return 5 - p.sai; }
 }
-function quenPhien() { phien = null; toi = null; lich = null; kho.set('phien', null); }
+function quenPhien() { phien = null; toi = null; lich = null; ngoai = {}; lanLich++; dangLich = false; kho.set('phien', null); }
 
 /* ---------- Màn hình cửa: đăng nhập, mã 6 số, PIN ---------- */
 function cua(ten, ...con) {
@@ -202,7 +208,7 @@ function khung(ten, muc, ...con) {
   app.replaceChildren(
     h('header', { class: 'dau' }, hinh(HINH.song), h('img', { src: 'logo.svg', alt: '' }), h('div', {}, h('h1', {}, ten), h('small', {}, (DEMO ? 'BẢN MẪU, KHÔNG ĐĂNG THẬT · ' : '') + toi.name))),
     h('main', { class: 'than' + (moi ? ' vao' : '') }, ...con),
-    h('div', { class: 'day' }, h('nav', { 'aria-label': 'Mục chính' }, vet, tab('Trang chủ', () => veNha(true)), tab('Soạn bài', veSoan), tab('Lịch', () => { locLich = { loai: '', ngay: '' }; veLich(true); }), tab('Tài khoản', veTk))));
+    h('div', { class: 'day' }, h('nav', { 'aria-label': 'Mục chính' }, vet, tab('Trang chủ', () => veNha(true)), tab('Soạn bài', veSoan), tab('Lịch', () => { locLich = { ...LOC0, trang: locLich.trang }; veLich(true); }), tab('Tài khoản', veTk))));
   app.querySelectorAll('textarea').forEach(cao);
   if (moi) scrollTo(0, 0);
   if (tabCu !== so) requestAnimationFrame(() => vet.style.setProperty('--i', so));
@@ -509,55 +515,80 @@ async function guiHet(ds) {
 /* ---------- Trang chủ ---------- */
 async function veNha(tai) {
   viec = 'Xem trang chủ';
-  const ds = lich || [], can = ds.filter(canXem), sap = ds.filter(j => j.st === 'scheduled').sort((a, b) => a.when - b.when);
-  const dong = (j, phu) => h('button', { type: 'button', class: 'dong', 'data-ten': 'Mở lịch', onclick: () => { locLich = { loai: canXem(j) ? 'can' : 'hen', ngay: '' }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(j.page)), h('span', {}, h('b', {}, j.page), h('small', {}, phu), h('em', {}, j.msg.replace(/\s+/g, ' ').slice(0, 70) || 'Bài ảnh')));
+  const ds = caLich(), can = ds.filter(j => canXem(j) || matLich(j)), sap = ds.filter(j => j.st === 'scheduled').sort((a, b) => a.when - b.when);
+  const dong = (j, phu) => h('button', { type: 'button', class: 'dong', 'data-ten': 'Mở lịch', onclick: () => { locLich = { ...LOC0, trang: j.pageId, loai: j.st !== 'scheduled' || matLich(j) ? 'can' : 'hen' }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(j.page)), h('span', {}, h('b', {}, j.page), h('small', {}, phu), h('em', {}, j.msg.replace(/\s+/g, ' ').slice(0, 70) || 'Bài ảnh')));
   khung('Trang chủ', 'Trang chủ',
     h('section', { class: 'the chinh' }, h('h2', {}, nhapBan() ? 'Bạn đang soạn dở một bài' : 'Hôm nay đăng gì?'), nhapBan() && h('p', {}, (bai.msg.trim() || bai.aiO?.tin.trim() || 'Bài ảnh').replace(/\s+/g, ' ').slice(0, 90)), nut(nhapBan() ? 'Soạn tiếp' : 'Tạo bài', veSoan, 'vang rong'), nut('AI viết từ ảnh hoặc thông tin', () => { veSoan(); moAi(); }, 'mo2 rong')),
     loiLich && h('p', { class: 'loi' }, loiLich),
-    can.length > 0 && the(h('h2', {}, 'Cần bạn xem lại'), ...can.slice(0, 3).map(j => dong(j, j.cst === 'fail' && j.st === 'posted' ? 'Bình luận chưa gửi được' : TT[j.st]?.[0] || ''))),
-    the(h('h2', {}, 'Sắp đăng'), ...(sap.length ? sap.slice(0, 3).map(j => dong(j, gio(j.when * 1000))) : [h('p', { class: 'goiy' }, lich ? 'Chưa có bài nào được hẹn.' : 'Đang tải')]), sap.length > 3 && nut('Xem cả ' + sap.length + ' bài', () => { locLich = { loai: 'hen', ngay: '' }; veLich(); }, 'phu nho')),
+    can.length > 0 && the(h('h2', {}, 'Cần bạn xem lại'), ...can.slice(0, 3).map(j => dong(j, matLich(j) ? 'Không còn trong lịch của Facebook' : j.cst === 'fail' && j.st === 'posted' ? 'Bình luận chưa gửi được' : TT[j.st]?.[0] || ''))),
+    the(h('h2', {}, 'Sắp đăng'), ...(sap.length ? sap.slice(0, 3).map(j => dong(j, gio(j.when * 1000))) : [h('p', { class: 'goiy' }, lich ? 'Chưa có bài nào được hẹn.' : 'Đang tải')]), sap.length > 3 && nut('Xem cả ' + sap.length + ' bài', () => { locLich = { ...LOC0, loai: 'hen' }; veLich(); }, 'phu nho')),
     the(h('h2', {}, 'Trang của bạn'), ...toi.pages.map(p => { const cua = ds.filter(j => j.pageId === p.id), n = cua.filter(j => j.st === 'scheduled').length, cuoi = cua.filter(j => j.st === 'posted').sort((a, b) => (b.when || b.created / 1000) - (a.when || a.created / 1000))[0];
-      return h('div', { class: 'dong' }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('span', {}, h('b', {}, p.name), h('small', {}, !p.canPost ? 'Bạn chưa có quyền đăng bài' : lich ? (n ? n + ' bài đang hẹn' : 'Chưa hẹn bài') + (cuoi ? ' · đăng gần nhất ' + gio(cuoi.when ? cuoi.when * 1000 : cuoi.created) : '') : ''))); })));
-  if (!tai) return;
-  try { lich = await goi('jobs'); loiLich = ''; } catch (x) { if (!phien) return; loiLich = x.message; lich = lich || []; }
-  if (man === 'Trang chủ' && phien) veNha(false);
+      return h('button', { type: 'button', class: 'dong', 'data-ten': 'Xem lịch trang', onclick: () => { locLich = { ...LOC0, trang: p.id }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('span', {}, h('b', {}, p.name), h('small', {}, !p.canPost ? 'Bạn chưa có quyền đăng bài' : lich ? (n ? n + ' bài đang hẹn' : 'Chưa hẹn bài') + (cuoi ? ' · đăng gần nhất ' + gio(cuoi.when ? cuoi.when * 1000 : cuoi.created) : '') : ''))); })));
+  if (tai) return taiLich();
 }
 
 /* ---------- Lịch ---------- */
 const canXem = j => ['error', 'unknown'].includes(j.st) || (j.st === 'posted' && j.cst === 'fail');
-const ngayVn = ms => new Date(ms).toLocaleDateString('en-CA', VN);
-let locLich = { loai: '', ngay: '' };
-const LOC = [['', 'Tất cả', () => true], ['hen', 'Đã hẹn', j => j.st === 'scheduled'], ['dang', 'Đã đăng', j => j.st === 'posted'], ['can', 'Cần xem', canXem]];
-/** Dải 30 ngày tới, chấm vàng là ngày có bài hẹn. */
-function daiNgay() {
-  const co = {}; (lich || []).filter(j => j.st === 'scheduled').forEach(j => { const k = ngayVn(j.when * 1000); co[k] = (co[k] || 0) + 1; });
-  return h('div', { class: 'ngay', role: 'group', 'aria-label': 'Chọn ngày' }, Array.from({ length: 30 }, (_, i) => { const t = Date.now() + i * 864e5, k = ngayVn(t), [, m, d] = k.split('-');
-    return h('button', { type: 'button', 'data-ten': 'Chọn ngày', 'aria-pressed': String(locLich.ngay === k), 'aria-label': gio(t).split(' ').slice(1).join(' ') + (co[k] ? ', ' + co[k] + ' bài hẹn' : ''), onclick: () => { cuonNgay = $('.ngay').scrollLeft; locLich = locLich.ngay === k ? { loai: '', ngay: '' } : { loai: 'hen', ngay: k }; veLich(false); } },
-      h('small', {}, i ? new Date(t).toLocaleDateString('vi-VN', { ...VN, weekday: 'narrow' }) : 'Nay'), h('b', {}, String(+d)), h('i', { class: co[k] ? 'co' : '' }), h('small', {}, +d === 1 || !i ? 'Th' + +m : '\u00a0')); }));
-}
-let cuonNgay = 0;
-async function veLich(tai) {
-  viec = 'Xem lịch';
-  const hien = (lich || []).filter(LOC.find(x => x[0] === locLich.loai)[2]).filter(j => !locLich.ngay || ngayVn(j.when * 1000) === locLich.ngay);
-  if (locLich.loai === 'hen') hien.sort((a, b) => a.when - b.when);
-  khung('Lịch', 'Lịch', h('div', { class: 'tren', style: 'margin-bottom:12px' }, h('h2', { style: 'margin:0' }, 'Bài đã gửi'), h('button', { type: 'button', class: 'tron', 'aria-label': 'Tải lại', 'data-ten': 'Tải lại lịch', onclick: () => veLich(true) }, hinh(HINH.tai))),
-    loiLich && h('p', { class: 'loi' }, loiLich),
-    daiNgay(), h('div', { class: 'loc' }, LOC.map(([k, t, f]) => { const n = (lich || []).filter(f).length; return h('button', { type: 'button', 'data-ten': 'Lọc ' + t, 'aria-pressed': String(locLich.loai === k), onclick: () => { locLich = { loai: k, ngay: '' }; veLich(false); } }, t + (k && n ? ' ' + n : '')); })),
-    ...(!lich ? [h('p', {}, 'Đang tải')] : hien.length ? hien.map(theBai) : [the(h('p', { style: 'margin:0' }, lich.length ? 'Không có bài nào ở mục này.' : 'Chưa có bài nào. Bài bạn đăng hoặc hẹn sẽ hiện ở đây.'))]));
-  $('.ngay').scrollLeft = cuonNgay;
-  if (!tai) return;
+const ngayVn = ms => new Date(ms).toLocaleDateString('en-CA', VN), lucCua = j => j.when ? j.when * 1000 : j.created;
+const LOC0 = { loai: '', ngay: '', trang: '' }; let locLich = { ...LOC0 }, ngoai = {}, lanLich = 0, dangLich = false;
+/** Bài đặt bằng app cộng với bài Facebook báo về từ mọi nguồn khác. */
+const caLich = () => [...(lich || []), ...Object.values(ngoai).flatMap(x => x.ds)];
+const matLich = j => !j.ngoai && ngoai[j.pageId]?.mat.includes(j.id);
+/** Lấy bài của app trước cho nhanh, rồi hỏi Facebook từng nhóm trang. */
+async function taiLich(moi) {
+  const lan = ++lanLich, veLaiMan = () => { if (lan !== lanLich || !phien) return; if (man === 'Lịch') veLich(false); if (man === 'Trang chủ') veNha(false); };
   try { lich = await goi('jobs'); loiLich = ''; } catch (x) { if (!phien) return; loiLich = x.message; lich = lich || []; }
-  if (man === 'Lịch') veLich(false);
+  if (lan !== lanLich || !phien) return; dangLich = true; veLaiMan();
+  const ds = toi.pages.map(p => p.id); let doi = false;
+  for (let i = 0; i < ds.length; i += 10) {
+    const nhom = ds.slice(i, i + 10);
+    try { const r = await goi('lichTrang', { pages: nhom, fresh: !!moi }); if (lan !== lanLich) return; r.forEach(x => { ngoai[x.pageId] = x.loi ? { ...x, ds: ngoai[x.pageId]?.ds || [], mat: [] } : x; }); doi = true; }
+    catch (x) { if (!phien || lan !== lanLich) return; nhom.forEach(id => { ngoai[id] = { ds: ngoai[id]?.ds || [], mat: [], loi: x.message }; }); }
+  }
+  if (doi) try { const l = await goi('jobs'); if (lan === lanLich) lich = l; } catch { /* giữ bản vừa tải */ }      // giờ hẹn có thể vừa được cập nhật theo Facebook
+  if (lan === lanLich) { dangLich = false; veLaiMan(); }
+}
+const LOC = [['', 'Tất cả', () => true], ['hen', 'Đã hẹn', j => j.st === 'scheduled'], ['dang', 'Đã đăng', j => j.st === 'posted'], ['can', 'Cần xem', j => canXem(j) || matLich(j)]];
+/** Từ 7 ngày trước đến 29 ngày tới. Chấm vàng: có bài hẹn. Chấm xanh: có bài đã đăng. */
+function daiNgay(ds) {
+  const co = {}; ds.forEach(j => { if (!['scheduled', 'posted'].includes(j.st)) return; const c = co[ngayVn(lucCua(j))] ||= { scheduled: 0, posted: 0 }; c[j.st]++; });
+  return h('div', { class: 'ngay', role: 'group', 'aria-label': 'Chọn ngày', onscroll: e => { cuonNgay = e.target.scrollLeft; } }, Array.from({ length: 37 }, (_, k) => { const i = k - 7, t = Date.now() + i * 864e5, n = ngayVn(t), [, m, d] = n.split('-'), c = co[n];
+    return h('button', { type: 'button', 'data-ten': 'Chọn ngày', 'aria-pressed': String(locLich.ngay === n), 'aria-label': gio(t).split(' ').slice(1).join(' ') + (c?.scheduled ? ', ' + c.scheduled + ' bài hẹn' : '') + (c?.posted ? ', ' + c.posted + ' bài đã đăng' : ''), onclick: () => { locLich = { ...locLich, loai: '', ngay: locLich.ngay === n ? '' : n }; veLich(false); } },
+      h('small', {}, i ? new Date(t).toLocaleDateString('vi-VN', { ...VN, weekday: 'narrow' }) : 'Nay'), h('b', {}, String(+d)), h('span', { class: 'chamN' }, c?.scheduled > 0 && h('i', { class: 'co' }), c?.posted > 0 && h('i', { class: 'da' })), h('small', {}, +d === 1 || !k || !i ? 'Th' + +m : '\u00a0')); }));
+}
+let cuonNgay = 392, cuonTrang = 0;
+/** Chọn xem một trang hoặc tất cả. */
+const daiTrang = ds => toi.pages.length > 1 && h('div', { class: 'locTrang', role: 'group', 'aria-label': 'Chọn trang để xem lịch', onscroll: e => { cuonTrang = e.target.scrollLeft; } }, [{ id: '', name: 'Tất cả trang' }, ...toi.pages].map(p => { const n = ds.filter(j => j.st === 'scheduled' && (!p.id || j.pageId === p.id)).length;
+  return h('button', { type: 'button', 'data-ten': 'Xem trang', 'data-id': p.id, 'aria-pressed': String(locLich.trang === p.id), onclick: () => { locLich = { ...locLich, trang: p.id }; veLich(false); } }, p.id && h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('span', {}, h('b', {}, p.name), h('small', {}, n ? n + ' bài hẹn' : 'Chưa hẹn bài'))); }));
+async function veLich(tai, moi) {
+  viec = 'Xem lịch';
+  if (locLich.trang && !toi.pages.some(p => p.id === locLich.trang)) locLich.trang = '';
+  const tat = caLich(), cua = tat.filter(j => !locLich.trang || j.pageId === locLich.trang), hien = cua.filter(LOC.find(x => x[0] === locLich.loai)[2]).filter(j => !locLich.ngay || ngayVn(lucCua(j)) === locLich.ngay);
+  const bac = j => canXem(j) || matLich(j) ? 0 : j.st === 'scheduled' ? 1 : 2;      // cần xem, rồi sắp đăng (gần nhất trước), rồi đã xong (mới nhất trước)
+  hien.sort((a, b) => bac(a) - bac(b) || (bac(a) === 1 ? lucCua(a) - lucCua(b) : lucCua(b) - lucCua(a)));
+  const loiT = toi.pages.filter(p => (!locLich.trang || p.id === locLich.trang) && ngoai[p.id]?.loi), con = toi.pages.filter(p => (!locLich.trang || p.id === locLich.trang) && ngoai[p.id]?.con);
+  let ngayTruoc = '';
+  khung('Lịch', 'Lịch', h('div', { class: 'tren', style: 'margin-bottom:12px' }, h('h2', { style: 'margin:0' }, 'Lịch của trang'), h('button', { type: 'button', class: 'tron', 'aria-label': 'Tải lại', 'data-ten': 'Tải lại lịch', onclick: () => veLich(true, true) }, hinh(HINH.tai))),
+    loiLich && h('p', { class: 'loi' }, loiLich), daiTrang(tat),
+    daiNgay(cua), h('div', { class: 'loc' }, LOC.map(([k, t, f]) => { const n = cua.filter(f).length; return h('button', { type: 'button', 'data-ten': 'Lọc ' + t, 'aria-pressed': String(locLich.loai === k), onclick: () => { locLich = { ...locLich, loai: k, ngay: '' }; veLich(false); } }, t + (k && n ? ' ' + n : '')); })),
+    dangLich && lich && h('p', { class: 'goiy', role: 'status' }, 'Đang lấy bài từ Facebook'),
+    ...loiT.map(p => h('p', { class: 'loi' }, p.name + ': chưa lấy được bài từ Facebook. ' + ngoai[p.id].loi)),
+    con.length > 0 && h('p', { class: 'goiy' }, con.map(p => p.name).join(', ') + ' có hơn 100 bài hẹn, app hiện 100 bài.'),
+    ...(!lich ? [h('p', {}, 'Đang tải')] : hien.length ? hien.slice(0, 150).flatMap(j => { const n = bac(j) === 1 ? gio(lucCua(j)).split(' ').slice(1).join(' ') : ''; const dau = n && n !== ngayTruoc && h('h3', { class: 'dauNgay' }, n); ngayTruoc = n; return [dau, theBai(j)]; }) : [the(h('p', { style: 'margin:0' }, cua.length ? 'Không có bài nào ở mục này.' : 'Chưa có bài nào trên ' + (locLich.trang ? 'trang này' : 'các trang') + '.'))]));
+  $('.ngay').scrollLeft = cuonNgay; if ($('.locTrang')) $('.locTrang').scrollLeft = cuonTrang;
+  if (tai) return taiLich(moi);
 }
 function theBai(j) {
   const [chu, l] = TT[j.st] || [j.st, ''];
   const cm = { wait: j.st === 'scheduled' ? 'Bình luận sẽ gửi sau khi bài lên vài phút' : 'Bình luận đang chờ gửi', done: 'Đã gửi bình luận', fail: 'Bình luận chưa gửi được' }[['posted', 'scheduled'].includes(j.st) && j.cst];
-  return the(h('div', { class: 'fbd' }, h('span', { class: 'av', 'aria-hidden': 'true' }, chuCai(j.page)), h('div', {}, h('h3', {}, j.page), h('small', {}, (j.when ? 'Hẹn ' + gio(j.when * 1000) : gio(j.created)))), h('span', { class: 'tt ' + l }, chu)),
-    h('p', { class: 'goiy' }, (j.photos ? j.photos + ' ảnh · ' : '') + j.by),
-    h('p', { class: 'bai' }, j.msg.length > 220 ? j.msg.slice(0, 220) + '…' : j.msg),
+  return the(h('div', { class: 'fbd' }, h('span', { class: 'av', 'aria-hidden': 'true' }, chuCai(j.page)), h('div', {}, h('h3', {}, j.page), h('small', {}, (j.when ? (j.st === 'posted' ? '' : 'Hẹn ') + gio(j.when * 1000) : gio(j.created)))), h('span', { class: 'tt ' + l }, chu)),
+    h('p', { class: 'goiy' }, j.ngoai ? 'Đặt ngoài TKUP Post' : (j.photos ? j.photos + ' ảnh · ' : '') + j.by),
+    matLich(j) && h('p', { class: 'loi' }, 'Lịch của Facebook không còn bài này, có thể ai đó đã xóa. Mở Business Suite để xem lại.'),
+    h('p', { class: 'bai' }, j.msg.length > 220 ? j.msg.slice(0, 220) + '…' : j.msg || (j.ngoai ? 'Bài ảnh hoặc video, không có chữ' : '')),
     cm && h('p', { class: 'goiy' }, cm), (j.err || j.cerr) && h('p', { class: 'loi' }, j.err || j.cerr), j.cancelBy && h('p', { class: 'goiy' }, 'Người xóa: ' + j.cancelBy),
     h('div', { class: 'hang', style: 'margin-top:12px' },
-      j.st === 'scheduled' && nut('Xóa lịch', e => xoaLich(j, e.currentTarget), 'xoa nho'),
+      j.ngoai && j.st === 'scheduled' && h('a', { class: 'nut phu nho', href: 'https://business.facebook.com/latest/content_calendar?asset_id=' + encodeURIComponent(j.pageId), target: '_blank', rel: 'noopener' }, 'Mở Business Suite'),
+      !j.ngoai && j.st === 'scheduled' && nut('Xóa lịch', e => xoaLich(j, e.currentTarget), 'xoa nho'),
       ['canceled', 'error'].includes(j.st) && nut('Soạn lại', () => { if (nhapBan() && !confirm('Ô soạn bài đang có bài khác. Thay bằng nội dung này?')) return; soanLai(j); veSoan(); }, 'phu nho'),
       j.st === 'posted' && j.link && h('a', { class: 'nut phu nho', href: j.link, target: '_blank', rel: 'noopener' }, 'Mở bài'),
       j.st === 'posted' && j.cst === 'fail' && nut('Gửi lại bình luận', async e => { e.currentTarget.disabled = true; try { await goi('retryComment', { id: j.id }); } catch (x) { loiViec(x, 'Gửi lại bình luận', j.page); } if (phien) veLich(true); }, 'nho')));
@@ -588,7 +619,9 @@ function veTk() {
       nut('Tải lại danh sách trang', async e => { e.currentTarget.disabled = true; try { toi = await goi('me', { fresh: true }); bao('Đã cập nhật danh sách trang.'); } catch (x) { loiViec(x, 'Tải lại danh sách trang'); } if (phien) veTk(); }, 'phu rong')),
     the(h('p', {}, 'Bài đã hẹn vẫn đăng và vẫn có bình luận sau khi bạn đăng xuất.'),
       h('div', { class: 'hang' }, nut('Đăng xuất máy này', () => ra('logout'), 'phu'), nut('Đăng xuất mọi máy', () => ra('logoutAll'), 'xoa'))),
-    h('p', { class: 'goiy' }, 'Phiên bản ' + CF.ver));
+    h('p', { class: 'goiy', id: 'khoe', role: 'status' }, 'Phiên bản ' + CF.ver));
+  goi('khoe').then(k => ['Phiên bản ' + CF.ver, k.ver === CF.ver ? 'máy chủ chạy tốt' : 'máy chủ đang ở bản ' + k.ver + ', cần cập nhật', 'AI ' + (k.ai ? 'đã bật' : 'chưa bật'), 'máy PhotoTK ' + (k.ptk ? 'đang mở' : 'chưa mở')].join(' · '),
+    x => 'Phiên bản ' + CF.ver + ' · ' + (x.code === 'MANG' ? 'chưa kết nối được máy chủ' : 'máy chủ cần cập nhật')).then(t => { if ($('#khoe')) $('#khoe').textContent = t; });
 }
 async function ra(a) {
   if (!confirm('Đăng xuất?')) return;

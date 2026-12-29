@@ -54,7 +54,7 @@ const bang = n => ({ getDataRange: () => ({ getValues: () => GL.S.sheet[n].lengt
   deleteRow: r => { GL.S.sheet[n].splice(r - 1, 1); },
   getRange: (r) => ({ setValues: v => { if (GL.bangHong-- > 0) throw new Error('Service Spreadsheets failed');  GL.S.sheet[n][r - 1] = [...v[0]]; } }) });
 const Drive = { Files: { create: (o, b) => { const id = 'f' + GL.S.so++; GL.S.drive[id] = { ten: o.name, d: b ? b.b64 : '' }; return { id }; }, update: (o, id) => { if (!GL.S.drive[id]) throw new Error('File not found'); if (o.trashed) delete GL.S.drive[id]; return { id }; } } };
-const ScriptApp = { getOAuthToken: () => 'ya29.gia' };
+const ScriptApp = { getOAuthToken: () => 'ya29.gia', getProjectTriggers: () => GL.hen_ ? [{ getHandlerFunction: () => 'chayNgam' }] : [], deleteTrigger() {}, newTrigger: () => ({ timeBased: () => ({ everyMinutes: () => ({ create: () => { GL.hen_ = true; } }) }) }) };
 const SpreadsheetApp = { openById: () => ({ getSheetByName: bang }), flush() {} };
 const Utilities = { sleep: () => {}, getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, computeDigest: (a, s) => ky(sha256(utf(s))),
   computeHmacSha256Signature: (v, k) => ky(hmac(v, k)), base64Decode: s => ky([...atob(s)].map(c => c.charCodeAt(0))), base64Encode: b => btoa(b.map(x => String.fromCharCode(x & 255)).join('')),
@@ -66,7 +66,7 @@ const MailApp = { sendEmail: (to, a, b) => GL.mail.push(a + '\n' + b) }, Session
 const tra = (c, d) => ({ getResponseCode: () => c, getContentText: () => typeof d === 'string' ? d : JSON.stringify(d) });
 const loiFb = (c, code, sub, m) => tra(c, { error: { code, error_subcode: sub, message: m || 'loi gia' } });
 /** GL.loi: [{khop: RegExp, kieu: 'mat'(chưa tới) | 'matSau'(đã làm, mất phản hồi) | {code,sub,http}, lan: số lần}] */
-const UrlFetchApp = { fetch(url, o) {
+const UrlFetchApp = { fetchAll: ds => ds.map(({ url, ...o }) => UrlFetchApp.fetch(url, o)), fetch(url, o) {
   GL.nhatKy.push({ m: o.method, url, p: o.payload, h: o.headers });
   if (/access_token=|client_secret=/.test(url)) throw new Error('MÃ BÍ MẬT NẰM TRONG URL');
   const l = GL.loi.find(x => x.lan > 0 && x.khop.test(o.method + ' ' + url)); if (l) l.lan--;
@@ -75,6 +75,7 @@ const UrlFetchApp = { fetch(url, o) {
   if (l && l.kieu === 'html') return tra(502, '<html>Bad gateway</html>');
   if (GL.xen && !GL.khoa && !GL.trongXen) { GL.trongXen = true; try { GL.xen('truoc'); } finally { GL.trongXen = false; } }
   if (url.startsWith('https://www.googleapis.com/drive/')) { const f = GL.S.drive[url.split('/files/')[1].split('?')[0]]; return f ? { getResponseCode: () => 200, getContent: () => ky([...atob(f.d)].map(c => c.charCodeAt(0))) } : tra(404, {}); }
+  if (url.startsWith('https://generativelanguage') && o.method === 'get') return tra(o.headers['x-goog-api-key'] === 'AIzaGia0000000000000000000000' ? 200 : 400, {});
   if (url.startsWith('https://generativelanguage')) { if (o.headers['x-goog-api-key'] !== 'AIzaGia0000000000000000000000') return tra(403, { error: { code: 'permission_denied', message: 'API key invalid' } }); const b = JSON.parse(o.payload); GL.aiHoi = b; const x = GL.aiTra ? GL.aiTra(b) : aiMau(b); return tra(x.ma || 200, x.ma ? x : { status: 'completed', steps: [{ type: 'thought' }, { type: 'model_output', content: [{ type: 'text', text: JSON.stringify(x) }] }] }); }
   const r = url.startsWith('https://api.github.com') ? github(url, o) : facebook(url, o);
   if (GL.xen && !GL.khoa && !GL.trongXen) { GL.trongXen = true; try { GL.xen('sau'); } finally { GL.trongXen = false; } }      // việc khác chen vào đúng lúc đang chờ mạng
@@ -100,6 +101,7 @@ function facebook(url, o) {
   const S = GL.S, u = new URL(url), path = u.pathname.replace('/v27.0', ''), f = o.payload || {}, q = Object.fromEntries(u.searchParams);
   if (path === '/oauth/access_token') {
     if (f.client_secret !== 'bimat') return loiFb(400, 1, 0, 'secret');
+    if (f.grant_type === 'client_credentials') return tra(200, { access_token: 'app|x' });
     if (f.grant_type) return tra(200, { access_token: f.fb_exchange_token.replace('ngan', 'dai') });
     if (f.redirect_uri !== S.props.APP_URL) return loiFb(400, 191);
     if (!/^[AB]$/.test(f.code)) return loiFb(400, 100, 36007);
@@ -130,7 +132,7 @@ function facebook(url, o) {
   }
   if (seg[1] === 'scheduled_posts' || seg[1] === 'published_posts') {
     const s = seg[1][0] === 's';
-    return tra(200, { data: Object.entries(S.bai).filter(([, b]) => b.pid === pid && hien(b) !== s).reverse().map(([id, b]) => ({ id, message: b.message, created_time: new Date((b.hen && !s ? b.hen : b.t) * 1000).toISOString().replace(/\.\d+Z/, '+0000'), scheduled_publish_time: b.hen || undefined })) });
+    return tra(200, { data: Object.entries(S.bai).filter(([, b]) => b.pid === pid && hien(b) !== s).reverse().slice(0, +(q.limit || 25)).map(([id, b]) => ({ id, message: b.message, permalink_url: 'https://www.facebook.com/' + id, created_time: new Date((b.hen && !s ? b.hen : b.t) * 1000).toISOString().replace(/\.\d+Z/, '+0000'), scheduled_publish_time: b.hen || undefined })) });
   }
   const b = S.bai[seg[0]]; if (!b || b.pid !== pid) return loiFb(400, 100, 33);
   if (seg[1] === 'comments') {
@@ -144,6 +146,9 @@ function facebook(url, o) {
 
 /* ---- Máy PhotoTK giả lập: trả lại đúng ảnh gốc sau vài giây ---- */
 GL.mayPtk = () => { const m = q => GL.goi({ ...q, action: 'ptkMay', key: 'khoaPtk' }).data, v = m({ viec: 'nhan' }); if (!v || !v.lo) return 0; for (let i = 0; i < v.n; i++) { const d = m({ viec: 'tai', lo: v.lo, i, lan: v.lan }); if (d.bo) return 0; m({ viec: 'tra', lo: v.lo, i, lan: v.lan, data: d.data }); } return v.n; };
+/* ---- Bài người khác đặt sẵn trong Business Suite, chỉ có ở trang dùng thử ---- */
+GL.mauNgoai = () => { if (GL.S.mau) return; GL.S.mau = 1; const n = Math.floor(Date.now() / 1000), gio = (ngay, h) => { const d = new Date(Date.now() + ngay * 864e5 + 252e5); d.setUTCHours(h, 0, 0, 0); return Math.floor((d - 252e5) / 1000); };
+  [['1001', 'Lịch bảo vệ khóa luận tốt nghiệp đợt 1. Bài mẫu do người khác đặt trong Business Suite.', gio(2, 9)], ['1002', 'Câu lạc bộ tiếng Anh sinh hoạt tối thứ sáu. Bài mẫu do người khác đặt trong Business Suite.', gio(2, 19)], ['1002', 'Thông báo nghỉ Tết. Bài mẫu do người khác đặt trong Business Suite.', gio(6, 8)], ['1003', 'Hình ảnh ngày hội việc làm. Bài mẫu đã đăng từ nơi khác.', 0]].forEach(([pid, message, hen]) => { if (GL.S.trang[pid]) GL.S.bai[pid + '_' + GL.S.so++] = { pid, message, dinh: [], hen, t: n - 93600, cm: [] }; }); GL.ghi(); };
 /* ---- Cầu nối cho app ---- */
 GL.goi = q => { GL.khoa = false; const r = JSON.parse(doPost({ postData: { contents: JSON.stringify(q) } }).s); if (GL.khoa) throw new Error('QUÊN MỞ KHÓA'); GL.ghi(); return r; };
 window.TKUP_DEMO = {
