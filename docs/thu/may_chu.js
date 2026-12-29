@@ -450,7 +450,7 @@ function aiViet_(q, s) {
   var kq = trang.map(function (t) {
     var b = bai[t.id] || (trang.length === 1 && ra.trang && ra.trang[0]); if (!b || !String(b.bai || '').trim()) fail_('AI_LOI', 'AI trả về thiếu bài. Hãy bấm viết lại.');
     var msg = lienKet_(String(b.bai).trim().slice(0, 8000), nguon), cm = lienKet_(String(b.binh_luan || '').trim().slice(0, 2000), nguon);
-    return { id: t.id, msg: msg, cm: cm, so: soLa_(msg + '\n' + cm, nguon) };
+    return { id: t.id, msg: msg, cm: cm, so: soLa_((msg + '\n' + cm).split(t.ten || '\n\n\n').join(' '), nguon) };      // số trong tên trang thì không cần đối chiếu
   });
   return { trang: kq, anh: (Array.isArray(ra.anh) ? ra.anh : []).slice(0, 6).map(function (a) { return { thay: String(a.thay || '').slice(0, 300), chu: String(a.chu || '').slice(0, 1500) }; }) };
 }

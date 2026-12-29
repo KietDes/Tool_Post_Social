@@ -29,7 +29,8 @@
 
 ## Trạng thái 29/12/2026
 - Chạy bền 3 lượt x 25 phút trên bản máy chủ hiện tại (Facebook giả lập): khoảng 18,7 triệu thao tác, 0 lỗi.
-- Chưa thử: Facebook thật, Apps Script thật, điện thoại thật. Việc kế tiếp nằm ở HUONG_DAN.md.
+- Máy chủ v0.4.0: chạy bền thêm 2 lượt x 10 phút, 5,1 triệu thao tác, 0 lỗi.
+- Chưa thử: Facebook thật, Apps Script thật, Gemini thật, điện thoại thật. Việc kế tiếp nằm ở HUONG_DAN.md.
 - Video hướng dẫn: `video/TKUP_Post_Huong_Dan.mp4` (chỉ lưu trên Drive). Làm lại: `giong.py`, `quay.py`, `ghep.py` trong cùng thư mục.
 
 ## Bài học thêm (v0.2 đến v0.4)
