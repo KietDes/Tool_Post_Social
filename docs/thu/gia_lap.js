@@ -33,12 +33,12 @@ function goc() {
   trang['1002'].ai.B = T;                                 // A và B cùng quản lý
   trang['2001'] = { name: 'Trang của B', ai: { B: T } };
   trang['2002'] = { name: 'Trang chỉ được đăng', ai: { B: ['CREATE_CONTENT'] } };
-  return { props: { FB_APP_ID: '111', FB_APP_SECRET: 'bimat', APP_URL: APP, GH_REPO: 'x/gopy', GH_TOKEN: 'github_pat_gia', SHEET_ID: 'S' }, cache: {},
-    sheet: { jobs: [], feedback: [], luu: [] }, trang, bai: {}, anh: {}, chet: {}, so: 1, issues: [], file: {}, riengTu: true };
+  return { props: { FB_APP_ID: '111', FB_APP_SECRET: 'bimat', APP_URL: APP, PTK_KEY: 'khoaPtk', GH_REPO: 'x/gopy', GH_TOKEN: 'github_pat_gia', SHEET_ID: 'S' }, cache: {},
+    sheet: { jobs: [], feedback: [], luu: [], ptk: [] }, drive: {}, trang, bai: {}, anh: {}, chet: {}, so: 1, issues: [], file: {}, riengTu: true };
 }
 GL.S = goc(); GL.lamLai = () => { GL.S = goc(); GL.lech = 0; GL.loi = []; GL.mail = []; GL.nhatKy = []; };
-GL.ghi = () => { if (GL.luu) localStorage.setItem('gialap', JSON.stringify(GL.S)); };
-GL.doc = () => { GL.luu = true; const s = localStorage.getItem('gialap'); if (s) GL.S = JSON.parse(s); };
+GL.ghi = () => { if (!GL.luu) return; try { localStorage.setItem('gialap', JSON.stringify(GL.S)); } catch { localStorage.setItem('gialap', JSON.stringify({ ...GL.S, drive: {}, sheet: { ...GL.S.sheet, ptk: [] } })); } };      // ảnh lớn quá chỗ chứa của trình duyệt thì chỉ giữ trong lúc mở
+GL.doc = () => { GL.luu = true; const s = localStorage.getItem('gialap'); if (s) { const g = goc(), c = JSON.parse(s); GL.S = { ...g, ...c, sheet: { ...g.sheet, ...c.sheet }, props: { ...g.props, ...c.props } }; } };      // dữ liệu mẫu của bản cũ vẫn dùng được
 
 /* ---- Google ---- */
 const PropertiesService = { getScriptProperties: () => ({
@@ -53,9 +53,12 @@ const bang = n => ({ getDataRange: () => ({ getValues: () => GL.S.sheet[n].lengt
   appendRow: r => { if (GL.bangHong-- > 0) throw new Error('Service Spreadsheets failed');  r.forEach(o => { if (String(o).length > 50000) throw new Error('Quá 50000 ký tự'); }); GL.S.sheet[n].push([...r]); },
   deleteRow: r => { GL.S.sheet[n].splice(r - 1, 1); },
   getRange: (r) => ({ setValues: v => { if (GL.bangHong-- > 0) throw new Error('Service Spreadsheets failed');  GL.S.sheet[n][r - 1] = [...v[0]]; } }) });
+const Drive = { Files: { create: (o, b) => { const id = 'f' + GL.S.so++; GL.S.drive[id] = { ten: o.name, d: b ? b.b64 : '' }; return { id }; }, update: (o, id) => { if (!GL.S.drive[id]) throw new Error('File not found'); if (o.trashed) delete GL.S.drive[id]; return { id }; } } };
+const ScriptApp = { getOAuthToken: () => 'ya29.gia' };
 const SpreadsheetApp = { openById: () => ({ getSheetByName: bang }), flush() {} };
 const Utilities = { getUuid: () => crypto.randomUUID(), DigestAlgorithm: { SHA_256: 1 }, Charset: { UTF_8: 1 }, computeDigest: (a, s) => ky(sha256(utf(s))),
-  computeHmacSha256Signature: (v, k) => ky(hmac(v, k)), base64Decode: s => ky([...atob(s)].map(c => c.charCodeAt(0))), newBlob: (b, t, n) => ({ blob: true, size: b.length, t, n }) };
+  computeHmacSha256Signature: (v, k) => ky(hmac(v, k)), base64Decode: s => ky([...atob(s)].map(c => c.charCodeAt(0))), base64Encode: b => btoa(b.map(x => String.fromCharCode(x & 255)).join('')),
+  newBlob: (b, t, n) => ({ blob: true, size: b.length, t, n, get b64() { let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.slice(i, i + 8192).map(x => x & 255)); return btoa(s); } }) };
 const ContentService = { MimeType: { JSON: 1 }, createTextOutput: s => ({ s, setMimeType() { return this; } }) };
 const MailApp = { sendEmail: (to, a, b) => GL.mail.push(a + '\n' + b) }, Session = { getEffectiveUser: () => ({ getEmail: () => 'chu@example.com' }) }, Logger = { log() {} };
 
@@ -71,6 +74,7 @@ const UrlFetchApp = { fetch(url, o) {
   if (l && l.kieu.code) return loiFb(l.kieu.http || 400, l.kieu.code, l.kieu.sub);
   if (l && l.kieu === 'html') return tra(502, '<html>Bad gateway</html>');
   if (GL.xen && !GL.khoa && !GL.trongXen) { GL.trongXen = true; try { GL.xen('truoc'); } finally { GL.trongXen = false; } }
+  if (url.startsWith('https://www.googleapis.com/drive/')) { const f = GL.S.drive[url.split('/files/')[1].split('?')[0]]; return f ? { getResponseCode: () => 200, getContent: () => ky([...atob(f.d)].map(c => c.charCodeAt(0))) } : tra(404, {}); }
   const r = url.startsWith('https://api.github.com') ? github(url, o) : facebook(url, o);
   if (GL.xen && !GL.khoa && !GL.trongXen) { GL.trongXen = true; try { GL.xen('sau'); } finally { GL.trongXen = false; } }      // việc khác chen vào đúng lúc đang chờ mạng
   if (l && l.kieu === 'matSau') throw new Error('Timeout: ' + url);
@@ -131,10 +135,12 @@ function facebook(url, o) {
   return tra(200, { id: seg[0], is_published: hien(b) });
 }
 
+/* ---- Máy PhotoTK giả lập: trả lại đúng ảnh gốc sau vài giây ---- */
+GL.mayPtk = () => { const m = q => GL.goi({ ...q, action: 'ptkMay', key: 'khoaPtk' }).data, v = m({ viec: 'nhan' }); if (!v || !v.lo) return 0; for (let i = 0; i < v.n; i++) { const d = m({ viec: 'tai', lo: v.lo, i, lan: v.lan }); if (d.bo) return 0; m({ viec: 'tra', lo: v.lo, i, lan: v.lan, data: d.data }); } return v.n; };
 /* ---- Cầu nối cho app ---- */
 GL.goi = q => { GL.khoa = false; const r = JSON.parse(doPost({ postData: { contents: JSON.stringify(q) } }).s); if (GL.khoa) throw new Error('QUÊN MỞ KHÓA'); GL.ghi(); return r; };
 window.TKUP_DEMO = {
   tre: 120,
-  goi: async q => { await new Promise(r => setTimeout(r, window.TKUP_DEMO.tre)); if (GL.matMang) throw new TypeError('Failed to fetch'); const r = GL.goi(q); if (GL.matSau && GL.matSau(q)) throw new TypeError('Failed to fetch'); return r; },
+  goi: async q => { if (q.action === 'ptkXem' && !GL.tatPtk && (GL.demPtk = (GL.demPtk || 0) + 1) > 1) { GL.demPtk = 0; GL.mayPtk(); } await new Promise(r => setTimeout(r, window.TKUP_DEMO.tre)); if (GL.matMang) throw new TypeError('Failed to fetch'); const r = GL.goi(q); if (GL.matSau && GL.matSau(q)) throw new TypeError('Failed to fetch'); return r; },
   dangNhap: d => { const c = window.TKUP_DEMO.chon || prompt('BẢN MẪU: đăng nhập bằng tài khoản nào? Gõ A (10 trang) hoặc B (3 trang)', 'A'); location.href = APP + (APP.includes('?') ? '&' : '?') + 'state=' + d.state + (c ? '&code=' + c.trim().toUpperCase() : '&error=access_denied'); },
 };

@@ -39,7 +39,8 @@ textarea{min-height:140px;max-height:60vh;resize:none;display:block}textarea.nga
 
 .anh{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:10px;margin-top:14px}.anh:empty{display:none}
 .anh div{position:relative;aspect-ratio:1}.anh img{width:100%;height:100%;object-fit:cover;border-radius:20px;display:block}
-.anh button{position:absolute;top:0;right:0;width:44px;height:44px;border:0;background:none;padding:0}
+.anh .mo{position:static;width:100%;height:100%;display:block}.anh .daSua{position:absolute;left:6px;bottom:6px;background:rgba(0,36,92,.8);color:#fff;font:500 11px Roboto,system-ui;border-radius:99px;padding:3px 9px;pointer-events:none}
+.anh .bo1{position:absolute;top:0;right:0;width:44px;height:44px;border:0;background:none;padding:0}
 .anh button span{display:block;width:26px;height:26px;line-height:26px;border-radius:50%;background:rgba(0,36,92,.78);color:#fff;margin:6px 6px 0 auto}
 
 .trang{display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:10px 16px;border:0;background:var(--o);border-radius:22px;margin-bottom:10px;text-align:left}
@@ -75,6 +76,15 @@ textarea{min-height:140px;max-height:60vh;resize:none;display:block}textarea.nga
 .ngay button[aria-pressed=true]{background:linear-gradient(140deg,#1D78F2,#003B8E);color:#fff}.ngay button[aria-pressed=true] small{color:#fff}
 .loc{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:14px}.loc button{min-height:44px;padding:0 13px;font-size:14.5px;border:0;border-radius:99px;background:#fff;color:var(--dam);font-weight:500;box-shadow:var(--bong)}.loc button[aria-pressed=true]{background:var(--xanh2);color:#fff;font-weight:700}
 .truoc{display:none}
+/* Chỉnh hình */
+.nut svg{width:22px;height:22px;margin-right:8px}
+.cach{display:block;width:100%;text-align:left;border:0;border-radius:24px;background:var(--o);padding:16px 20px;min-height:64px}.cach b{display:block;font:700 16px Montserrat,system-ui;color:var(--dam);margin-bottom:3px}.cach span{color:var(--phu);font-size:14.500px}.cach.chinh{background:linear-gradient(125deg,#1D78F2,#003B8E 80%)}.cach.chinh b,.cach.chinh span{color:#fff}
+.xem{display:grid;place-items:center;background:#EAF3FF;border-radius:26px;overflow:hidden;min-height:180px}.xem canvas{max-width:100%;max-height:44vh;display:block}
+.keo{display:grid;grid-template-columns:92px 1fr 36px;align-items:center;gap:10px;min-height:44px;font-size:15px}.keo output{text-align:right;color:var(--phu);font-variant-numeric:tabular-nums}.keo input{width:100%;height:44px;accent-color:var(--xanh2);margin:0}
+.tam .nut[aria-pressed=true]{background:linear-gradient(120deg,#1D78F2,#0A4FB5);color:#fff}
+.tam .chon button{font-size:15px;padding:0 4px}
+.cho{display:flex;align-items:center;gap:12px;background:#FFF5D6;border-radius:22px;padding:12px 16px;margin-top:12px}.cho p{margin:0;flex:1;font-size:15px}.cho .nut{flex:none}
+
 /* Thanh mục nổi, vệt sáng trượt theo mục đang mở */
 .day{position:fixed;left:16px;right:16px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:4;max-width:440px;margin:auto}
 .day nav{position:relative;display:flex;background:rgba(255,255,255,.95);border-radius:999px;padding:6px;box-shadow:0 16px 38px -12px rgba(0,36,92,.42)}

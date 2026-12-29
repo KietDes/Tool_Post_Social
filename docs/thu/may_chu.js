@@ -2,6 +2,7 @@
  * TKUP Post — máy chủ (Google Apps Script).
  * Bí mật KHÔNG nằm trong file này. Chúng nằm ở Project Settings > Script Properties:
  *   FB_APP_ID, FB_APP_SECRET, APP_URL (bắt buộc) · FB_CONFIG_ID (nếu dùng Login for Business)
+ *   PTK_KEY (mã cho máy tính chạy PhotoTK, caiDat() tự tạo) · ANH_ID (thư mục ảnh chờ, tự tạo)
  *   GH_REPO ("tên/kho-gop-y"), GH_TOKEN (góp ý) · SHEET_ID (caiDat() tự ghi)
  */
 var GRAPH = 'https://graph.facebook.com/v27.0';
@@ -20,9 +21,11 @@ function caiDat() {
   });
   if (!p.getProperty('SHEET_ID')) {
     var ss = SpreadsheetApp.create('TKUP Post - Du lieu (khong chia se)');
-    ss.insertSheet('jobs'); ss.insertSheet('feedback'); ss.insertSheet('luu');
     p.setProperty('SHEET_ID', ss.getId());
   }
+  var kho = SpreadsheetApp.openById(p.getProperty('SHEET_ID'));
+  ['jobs', 'feedback', 'luu', 'ptk'].forEach(function (n) { if (!kho.getSheetByName(n)) kho.insertSheet(n); });
+  if (!p.getProperty('PTK_KEY')) p.setProperty('PTK_KEY', rand_());
   ScriptApp.getProjectTriggers().forEach(function (t) {
     if (t.getHandlerFunction() === 'chayNgam') ScriptApp.deleteTrigger(t);
   });
@@ -36,9 +39,10 @@ function doGet() { return json_({ ok: true, app: 'TKUP Post' }); }
 function doPost(e) {
   try {
     var q = JSON.parse(e.postData.contents);
-    var pub = { loginStart: loginStart_, loginFinish: loginFinish_, loginClaim: loginClaim_, feedback: feedback_ };
+    var pub = { loginStart: loginStart_, loginFinish: loginFinish_, loginClaim: loginClaim_, feedback: feedback_, ptkMay: ptkMay_ };
     var prv = { me: me_, uploadPhoto: uploadPhoto_, publish: publish_, jobs: jobs_, cancel: cancel_,
-                retryComment: retryComment_, logout: logout_, logoutAll: logoutAll_ };
+                retryComment: retryComment_, logout: logout_, logoutAll: logoutAll_,
+                ptkGui: ptkGui_, ptkXem: ptkXem_, ptkLay: ptkLay_, ptkHuy: ptkHuy_ };
     if (pub.hasOwnProperty(q.action)) return json_({ ok: true, data: pub[q.action](q) });
     if (!prv.hasOwnProperty(q.action)) fail_('BAD', 'Yêu cầu không hợp lệ.');
     return json_({ ok: true, data: prv[q.action](q, session_(q.token)) });
@@ -369,7 +373,7 @@ function chayNgam() {
     if (k.indexOf('u_') === 0) uids[k.slice(2)] = 1;
   });
   Object.keys(uids).forEach(function (u) { if (!late()) cleanUser_(u); });
-  if (!late() && !cache_().get('don')) { cache_().put('don', '1', 21600); donBang_(); }
+  if (!late() && !cache_().get('don')) { cache_().put('don', '1', 21600); donBang_(); donAnh_(); }
 }
 /** Bài xong quá 60 ngày chuyển sang bảng "luu" để bảng chính luôn nhẹ. */
 function donBang_() {
@@ -406,6 +410,95 @@ function notify_(j, msg) {
     MailApp.sendEmail(Session.getEffectiveUser().getEmail(), 'TKUP Post: có bài cần xem lại',
       msg + '\n\nTrang: ' + j.pn + '\nNgười đăng: ' + j.by + '\n\nMở app TKUP Post, vào mục Lịch để xử lý.');
   } catch (e) { Logger.log('Không gửi được mail'); }
+}
+
+/* ---------- PhotoTK: ảnh chờ nằm trong Drive của người vận hành, máy tính lấy về chỉnh rồi trả lại ----------
+ * Một dòng bảng "ptk" = {id: mã lô, uid, n: số ảnh, st: gui|cho|lam|xong|loi|huy, f: {i: file gốc}, r: {i: file đã chỉnh}} */
+function lo_(id) { var r = find_('ptk', String(id || '')); return r && r.o; }
+function suaLo_(id, fn) { return locked_(function () { var o = lo_(id); if (!o || fn(o) === false) return null; put_('ptk', o); return o; }); }
+function loCua_(q, s) { var o = lo_(q.lo); if (!o || o.uid !== s.uid || o.st === 'huy') fail_('BAD', 'Không tìm thấy bộ ảnh này.'); return o; }
+function giaiAnh_(data) {
+  var b = Utilities.base64Decode(String(data || ''));
+  if (b.length < 4 || b.length > 12 * 1024 * 1024 || (b[0] & 255) !== 255 || (b[1] & 255) !== 216) fail_('PHOTO', 'Ảnh không hợp lệ.');
+  return b;
+}
+function luuAnh_(ten, bytes) {
+  var p = props_(), th = p.getProperty('ANH_ID');
+  if (!th) th = locked_(function () {
+    var x = p.getProperty('ANH_ID'); if (x) return x;
+    x = Drive.Files.create({ name: 'TKUP Post - Anh cho PhotoTK', mimeType: 'application/vnd.google-apps.folder' }).id;
+    p.setProperty('ANH_ID', x); return x;
+  });
+  return Drive.Files.create({ name: ten, parents: [th] }, Utilities.newBlob(bytes, 'image/jpeg', ten)).id;
+}
+function docAnh_(id) {
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + enc_(id) + '?alt=media', { method: 'get', headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken() }, muteHttpExceptions: true });
+  if (r.getResponseCode() !== 200) fail_('SERVER', 'Chưa đọc được ảnh, hãy thử lại.', 'Drive ' + r.getResponseCode());
+  return Utilities.base64Encode(r.getContent());
+}
+function boAnh_(o) {
+  var con = 0, all = [o.f, o.r];
+  all.forEach(function (m) { Object.keys(m).forEach(function (k) { try { Drive.Files.update({ trashed: true }, m[k]); } catch (e) { if (!/not found/i.test(String(e))) con++; } }); });
+  return con === 0;
+}
+function ptkGui_(q, s) {
+  var lo = String(q.lo || ''), i = Math.floor(Number(q.i)), n = Math.floor(Number(q.n));
+  if (!/^[a-z0-9-]{20,40}$/i.test(lo) || !(n >= 1 && n <= 30) || !(i >= 0 && i < n)) fail_('BAD', 'Bộ ảnh không hợp lệ.');
+  limit_('ptk_' + s.uid, 300);
+  var cu = lo_(lo); if (cu && (cu.uid !== s.uid || cu.n !== n || cu.st === 'huy')) fail_('BAD', 'Bộ ảnh này đã được hủy.');
+  if (cu && cu.f[i]) return { st: cu.st };
+  var file = luuAnh_(lo + '_' + i + '.jpg', giaiAnh_(q.data)), thua = false;
+  var o = locked_(function () {
+    var x = lo_(lo) || { id: lo, uid: s.uid, n: n, st: 'gui', f: {}, r: {}, at: Date.now(), clock: 0, lan: 0 };
+    if (x.st === 'huy' || x.f[i]) { thua = true; return x; }
+    x.f[i] = file; if (Object.keys(x.f).length === n) x.st = 'cho';
+    put_('ptk', x); return x;
+  });
+  if (thua) try { Drive.Files.update({ trashed: true }, file); } catch (e) { Logger.log('Dọn sau'); }
+  return { st: o.st };
+}
+function ptkXem_(q, s) { var o = loCua_(q, s); return { st: o.st, xong: Object.keys(o.r).length, n: o.n, may: !!cache_().get('ptk_nhip'), err: o.err || '' }; }
+function ptkLay_(q, s) {
+  var o = loCua_(q, s), i = String(Math.floor(Number(q.i)));
+  if (o.st !== 'xong' || !o.r[i]) fail_('BAD', 'Ảnh chưa chỉnh xong.');
+  return { data: docAnh_(o.r[i]) };
+}
+function ptkHuy_(q, s) {
+  loCua_(q, s); var o = suaLo_(String(q.lo), function (x) { x.st = 'huy'; });
+  if (o && boAnh_(o)) xoaLo_(o.id);
+  return {};
+}
+function xoaLo_(id) { locked_(function () { var r = find_('ptk', id); if (r) sheet_('ptk').deleteRow(r.row); }); }
+/** Máy tính chạy PhotoTK gọi vào đây, bằng PTK_KEY. Chỉ chạm được vào ảnh đang chờ, không đụng được bài hay trang. */
+function ptkMay_(q) {
+  var key = props_().getProperty('PTK_KEY');
+  if (!key || hash_(String(q.key || '')) !== hash_(key)) { limit_('ptk_sai', 60); fail_('KEY', 'Mã PhotoTK chưa đúng.'); }
+  cache_().put('ptk_nhip', '1', 180);
+  var viec = String(q.viec || ''), lo = String(q.lo || ''), i = String(Math.floor(Number(q.i) || 0));
+  if (viec === 'nhan') {
+    var ds = rows_('ptk').map(function (r) { return r.o; }).filter(function (o) { return o.st === 'cho' || (o.st === 'lam' && Date.now() - o.clock > 900000); }).sort(function (a, b) { return a.at - b.at; });
+    for (var k = 0; k < ds.length; k++) {
+      var o = suaLo_(ds[k].id, function (x) { if (x.st !== 'cho' && !(x.st === 'lam' && Date.now() - x.clock > 900000)) return false; if (++x.lan > 3) { x.st = 'loi'; x.err = 'Máy PhotoTK dừng giữa chừng 3 lần'; } else { x.st = 'lam'; x.clock = Date.now(); x.r = {}; } });
+      if (o && o.st === 'lam') return { lo: o.id, n: o.n, lan: o.lan };
+    }
+    return { lo: '' };
+  }
+  var x = lo_(lo); if (!x || x.st !== 'lam' || Number(q.lan) !== x.lan) return { bo: true };      // người dùng đã thôi chờ
+  if (viec === 'tai') return { data: docAnh_(x.f[i]) };
+  if (viec === 'nhip') { suaLo_(lo, function (y) { if (y.st !== 'lam') return false; y.clock = Date.now(); }); return {}; }
+  if (viec === 'loi') { suaLo_(lo, function (y) { if (y.st !== 'lam') return false; y.st = 'loi'; y.err = redact_(String(q.err || '')).slice(0, 300); }); return {}; }
+  if (viec === 'tra') {
+    if (!x.f[i]) fail_('BAD', 'Sai số thứ tự ảnh.');
+    var id = luuAnh_(lo + '_' + i + '_xong.jpg', giaiAnh_(q.data));
+    var y = suaLo_(lo, function (z) { if (z.st !== 'lam' || z.lan !== x.lan) return false; z.r[i] = id; z.clock = Date.now(); if (Object.keys(z.r).length === z.n) z.st = 'xong'; });
+    if (!y) { try { Drive.Files.update({ trashed: true }, id); } catch (e) { Logger.log('Dọn sau'); } return { bo: true }; }
+    return { st: y.st };
+  }
+  fail_('BAD', 'Yêu cầu không hợp lệ.');
+}
+/** Ảnh chờ quá 7 ngày (hoặc đã hủy) thì vào thùng rác của Drive. */
+function donAnh_() {
+  try { rows_('ptk').forEach(function (r) { var o = r.o; if ((o.st === 'huy' || Date.now() - o.at > 7 * DAY) && boAnh_(o)) xoaLo_(o.id); }); } catch (e) { Logger.log('Dọn ảnh để lần sau'); }
 }
 
 /* ---------- Góp ý → GitHub ---------- */

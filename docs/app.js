@@ -27,6 +27,8 @@ const hinh = s => { const t = document.createElement('template'); t.innerHTML = 
 const net = d => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + d + '</svg>';
 const HINH = {
   'Trang chủ': net('<path d="M4 11.500 12 4.500l8 7V18a2.500 2.500 0 0 1-2.500 2.500h-11A2.500 2.500 0 0 1 4 18z"/><path d="M9.500 20.500V15a2.500 2.500 0 0 1 5 0v5.500"/>'),
+  dua: net('<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.200"/><circle cx="9" cy="17" r="2.200"/>'),
+  xoay: net('<path d="M20 12a8 8 0 1 1-2.500-5.800"/><path d="M20.500 3v4.500H16"/>'),
   anh: net('<rect x="3.500" y="4.500" width="17" height="15" rx="4.500"/><circle cx="9" cy="10" r="1.600"/><path d="M4 17c3-4 5-4 7-2s4 1 9-3"/>'),
   'Soạn bài': net('<path d="M4 20c1-4 2-5 4-7l8.5-8.5a2.1 2.1 0 0 1 3 3L11 16c-2 2-3 3-7 4z"/><path d="M14.5 6.5l3 3"/>'),
   'Lịch': net('<rect x="3.5" y="5" width="17" height="15.5" rx="5"/><path d="M8 3v4M16 3v4M4 10.5h16M9 15l2 2 4-4"/>'),
@@ -212,15 +214,16 @@ function veSoan() {
   if (xongHet()) return baiMoi();
   viec = 'Soạn bài';
   const luoi = h('div', { class: 'anh' });
-  const veAnh = () => luoi.replaceChildren(...anh.map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) }),
-    h('button', { type: 'button', 'aria-label': 'Bỏ ảnh ' + (i + 1), 'data-ten': 'Bỏ ảnh', onclick: () => { URL.revokeObjectURL(a.url); anh.splice(i, 1); sua('soAnh', anh.length); veAnh(); xemTruoc(); } }, h('span', {}, '×')))));
+  const veAnh = () => { if ($('#hangAnh')) $('#hangAnh').hidden = !anh.length; luoi.replaceChildren(...anh.map((a, i) => h('div', {}, h('button', { type: 'button', class: 'mo', 'aria-label': 'Chỉnh ảnh ' + (i + 1), 'data-ten': 'Chỉnh ảnh', onclick: () => moChinh(i) }, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) })), a.sua && h('i', { class: 'daSua' }, a.sua === 'ptk' ? 'PhotoTK' : 'Đã chỉnh'),
+    h('button', { type: 'button', 'aria-label': 'Bỏ ảnh ' + (i + 1), 'data-ten': 'Bỏ ảnh', class: 'bo1', onclick: () => { URL.revokeObjectURL(a.url); anh.splice(i, 1); sua('soAnh', anh.length); veAnh(); xemTruoc(); } }, h('span', {}, '×'))))); };
+  capNhatAnh = () => { veAnh(); xemTruoc(); };
   veAnh();
   const nhacAnh = bai.soAnh && !anh.length ? h('p', { class: 'goiy' }, 'Nháp trước có ' + bai.soAnh + ' ảnh, cần chọn lại. ', nut('Đăng không ảnh', e => { sua('soAnh', 0); e.currentTarget.parentNode.remove(); }, 'phu nho')) : null;
   const chonAnh = h('input', { type: 'file', accept: 'image/*', multiple: true, hidden: true, onchange: async e => {
     const chonLai = bai.daGui && bai.soAnh && !anh.length;      // mở lại app rồi chọn lại ảnh cũ: vẫn là bài đang gửi dở
     for (const f of [...e.target.files]) {
       if (anh.length >= 30) { bao('Mỗi bài tối đa 30 ảnh.'); break; }
-      try { const b = await nhoAnh(f, 2048, 3.6e6); anh.push({ b, url: URL.createObjectURL(b), id: {} }); veAnh(); xemTruoc(); }
+      try { const b = await nhoAnh(f, 2048, 3.6e6); anh.push({ b, goc: b, url: URL.createObjectURL(b), id: {} }); veAnh(); xemTruoc(); }
       catch { bao('Không đọc được ảnh ' + f.name + '. Hãy đổi sang JPG.'); }
     }
     if (chonLai) { bai.soAnh = anh.length; luuNhap(); } else sua('soAnh', anh.length);
@@ -237,7 +240,8 @@ function veSoan() {
     the(h('div', { class: 'tren' }, h('h2', {}, 'Đăng lên trang'), duoc.length > 1 && h('button', { type: 'button', class: 'lkx', 'data-ten': 'Chọn tất cả trang', onclick: () => { bai.trang = duoc.every(p => bai.trang.includes(p.id)) ? [] : duoc.map(p => p.id); moTrang = true; luuNhap(); veSoan(); } }, duoc.every(p => bai.trang.includes(p.id)) ? 'Bỏ chọn hết' : 'Chọn tất cả')),
       h('div', { class: 'luoiTrang' }, ...(toi.pages.length ? hienT.map(nutTrang) : [h('p', {}, 'Tài khoản này chưa có trang nào. Vào Tài khoản, bấm Tải lại danh sách trang, hoặc đăng nhập lại và chọn đủ trang.')])),
       gon && hienT.length < toi.pages.length && h('button', { type: 'button', class: 'lkx rong', onclick: () => { moTrang = true; veSoan(); } }, 'Xem đủ ' + toi.pages.length + ' trang')),
-    the(h('h2', {}, 'Hình ảnh'), luoi, nhacAnh, chonAnh, h('button', { type: 'button', class: 'tha', 'data-ten': 'Thêm ảnh', onclick: () => chonAnh.click() }, hinh(HINH.anh), h('span', {}, 'Thêm ảnh'))),
+    the(h('h2', {}, 'Hình ảnh'), luoi, nhacAnh, chonAnh, h('button', { type: 'button', class: 'tha', 'data-ten': 'Thêm ảnh', onclick: () => chonAnh.click() }, hinh(HINH.anh), h('span', {}, 'Thêm ảnh')),
+      h('div', { id: 'hangAnh', hidden: !anh.length, style: 'margin-top:12px' }, h('button', { type: 'button', class: 'nut phu rong', 'data-ten': 'Chỉnh hình', onclick: moChonCach }, hinh(HINH.dua), 'Chỉnh hình')), h('div', { id: 'ptk' })),
     the(h('label', { class: 'nhan dam', for: 'msg' }, 'Nội dung'),
       h('textarea', { id: 'msg', 'data-ten': 'Ô nội dung', placeholder: 'Dán hoặc viết nội dung bài', oninput: e => { bai.rieng = {}; sua('msg', e.target.value); xemTruoc(); } }, bai.msg),
       h('label', { class: 'nhan dam', style: 'margin-top:18px', for: 'cm' }, 'Bình luận đầu tiên'),
@@ -245,9 +249,9 @@ function veSoan() {
     the(h('h2', {}, 'Thời gian'), h('div', { class: 'chon' }, che('Đăng ngay', false), che('Hẹn lịch', true)), lucKhoi),
     nut('Kiểm tra từng trang', () => { const l = loiSoan(); l ? bao(l) : veKiem(); }, 'rong')),
     h('aside', { class: 'truoc', 'aria-label': 'Xem trước' }, h('h2', {}, 'Xem trước'), h('div', { id: 'truoc' }))));
-  xemTruoc();
+  xemTruoc(); vePtk();
 }
-let moTrang = false;
+let moTrang = false, capNhatAnh = () => {};
 const chuCai = t => { const w = t.trim().split(/\s+/); return ((w[0]?.[0] || '') + (w.length > 1 ? w.at(-1)[0] : '')).toUpperCase(); };
 /** Ảnh xếp như bài trên Facebook: tối đa 5 ô, ô cuối ghi số ảnh còn lại. */
 const boAnh = () => anh.length > 0 && h('div', { class: 'bo n' + Math.min(5, anh.length) }, anh.slice(0, 5).map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) }), i === 4 && anh.length > 5 && h('b', {}, '+' + (anh.length - 5)))));
@@ -269,6 +273,8 @@ const lucMs = () => bai.hen && bai.luc ? Date.parse(bai.luc + ':00+07:00') : 0;
 function loiSoan() {
   if (!bai.msg.trim() && !anh.length) return 'Hãy nhập nội dung hoặc thêm ảnh.';
   if (!bai.trang.length) return 'Hãy chọn ít nhất một trang.';
+  if (dangChinh) return 'Đang chỉnh ảnh, đợi vài giây.';
+  if (bai.ptk) return 'PhotoTK chưa chỉnh xong ảnh. Đợi thêm, hoặc bấm Thôi chờ để dùng ảnh hiện tại.';
   if (bai.hen) { const t = lucMs(); if (!t) return 'Hãy chọn giờ đăng.'; if (t < Date.now() + 720000) return 'Giờ hẹn phải cách bây giờ hơn 12 phút.'; if (t > Date.now() + 29 * 864e5) return 'Chỉ hẹn được trong 29 ngày tới.'; }
   return '';
 }
@@ -285,6 +291,91 @@ async function nhoAnh(f, canh, toiDa) {
   } finally { URL.revokeObjectURL(url); }
 }
 const doc64 = b => new Promise((r, j) => { const f = new FileReader(); f.onload = () => r(f.result.split(',')[1]); f.onerror = j; f.readAsDataURL(b); });
+
+/* ---------- Chỉnh hình: trên máy này hoặc qua PhotoTK ---------- */
+const MOI = window.TKUP_ANH.MOI; let dangChinh = false;
+const docAnh = async b => { const u = URL.createObjectURL(b), im = new Image(); im.src = u; try { await im.decode(); return im; } finally { setTimeout(() => URL.revokeObjectURL(u), 5000); } };
+/** Đổi ảnh của bài: ảnh tạm đã tải lên Facebook (nếu có) không còn đúng nữa. */
+function thayAnh(a, b, sua1) { URL.revokeObjectURL(a.url); a.b = b; a.url = URL.createObjectURL(b); a.id = {}; a.sua = sua1; sua('soAnh', anh.length); }
+async function xuatAnh(a, s) {
+  const c = window.TKUP_ANH.chinh(await docAnh(a.goc), s, 2048);
+  try { for (const q of [.92, .85, .75, .6]) { const b = await new Promise(r => c.toBlob(r, 'image/jpeg', q)); if (b && b.size <= 3.6e6) return b; } } finally { c.width = c.height = 0; }
+  throw new Error('Ảnh quá lớn');
+}
+const coChinh = s => s.tudong || s.sang || s.tp || s.am || s.ruc || s.da || s.xoay || s.tile;
+async function chinhAnh(ds) {      // ds: [[ảnh, thông số]]
+  if (dangChinh) return; dangChinh = true; let n = 0;
+  try { for (const [a, s] of ds) { $('#bao').textContent = 'Đang chỉnh ảnh ' + (++n) + '/' + ds.length; clearTimeout(hen); const b = coChinh(s) ? await xuatAnh(a, s) : a.goc; if (anh.includes(a)) { a.ts = { ...s }; thayAnh(a, b, coChinh(s) ? 'may' : ''); } await new Promise(r => setTimeout(r)); } bao(ds.length > 1 ? 'Đã chỉnh xong ' + ds.length + ' ảnh.' : 'Đã chỉnh xong ảnh.'); }
+  catch { bao('Không chỉnh được một ảnh. Ảnh gốc vẫn được giữ.'); }
+  dangChinh = false; if (man === 'Soạn bài') capNhatAnh();
+}
+function moLop(ten, ...con) {
+  const daCo = !!lop.querySelector('.man'); $('#bong').hidden = true; $('#bao').textContent = '';
+  lop.replaceChildren(h('div', { class: 'man' + (daCo ? '' : ' moi'), onclick: e => { if (e.target === e.currentTarget) dongLop(); } }, h('div', { class: 'tam' + (daCo ? '' : ' moi'), role: 'dialog', 'aria-modal': 'true', 'aria-label': ten, onkeydown: e => { if (e.key === 'Escape') dongLop(); } },
+    h('div', { class: 'tren' }, h('h2', {}, ten), h('button', { type: 'button', class: 'tron', 'aria-label': 'Đóng', onclick: dongLop }, hinh(HINH.dong))), ...con)));
+}
+const theChon = (ten, phu, fn, chinh) => h('button', { type: 'button', class: 'cach' + (chinh ? ' chinh' : ''), 'data-ten': ten, onclick: fn }, h('b', {}, ten), h('span', {}, phu));
+function moChonCach() {
+  ghi('Mở Chỉnh hình'); const rong = matchMedia('(min-width:1000px)').matches;
+  const ptk = theChon('Gửi PhotoTK trên máy tính', 'Đều sáng, đều màu, làm đẹp da nhẹ bằng Photoshop. Máy tính có PhotoTK phải đang mở. App không cắt và không bỏ ảnh nào.', () => { dongLop(); guiPtk(); }, rong);
+  const nhanh = theChon('Chỉnh nhanh cả bộ', 'Cân sáng, cân màu và mịn da nhẹ cho ' + anh.length + ' ảnh, làm ngay trên máy này.', () => { dongLop(); chinhAnh(anh.map(a => [a, { ...MOI, ...a.ts, tudong: true, da: a.ts?.da || 25 }])); }, !rong);
+  moLop('Chỉnh hình', ...(rong ? [ptk, nhanh] : [nhanh, ptk]), theChon('Chỉnh từng ảnh', 'Tự kéo sáng, màu, cắt khung, xoay ảnh.', () => moChinh(0)),
+    anh.some(a => a.sua) && theChon('Trả về ảnh gốc', 'Bỏ mọi phần đã chỉnh của cả bộ.', () => { if (!confirm('Bỏ mọi phần đã chỉnh?')) return; dongLop(); chinhAnh(anh.map(a => [a, { ...MOI }])); }));
+}
+async function moChinh(i) {
+  const a = anh[i]; if (!a) return; ghi('Mở Chỉnh ảnh');
+  let s = { ...MOI, ...a.ts }, im, hen1 = 0; try { im = await docAnh(a.goc); } catch { return bao('Không mở được ảnh này.'); }
+  const xem = h('div', { class: 'xem' }), ve = () => { cancelAnimationFrame(hen1); hen1 = requestAnimationFrame(() => { const c = window.TKUP_ANH.chinh(im, s, 720); c.setAttribute('role', 'img'); c.setAttribute('aria-label', 'Ảnh ' + (i + 1) + ' sau khi chỉnh'); xem.replaceChildren(c); }); };
+  const goc = v => { cancelAnimationFrame(hen1); if (!v) return ve(); xem.replaceChildren(window.TKUP_ANH.chinh(im, { ...MOI, xoay: s.xoay, tile: s.tile, vt: s.vt }, 720)); };
+  const thanh = (k, ten, min = -100) => h('label', { class: 'keo' }, h('span', {}, ten), h('input', { type: 'range', min, max: 100, step: 5, value: s[k], 'data-ten': ten, oninput: e => { s[k] = +e.target.value; e.target.nextSibling.textContent = s[k]; ve(); } }), h('output', {}, String(s[k])));
+  const veLop = () => {
+    const vt = h('label', { class: 'keo', hidden: !s.tile }, h('span', {}, 'Vị trí cắt'), h('input', { type: 'range', min: 0, max: 100, step: 2, value: s.vt, 'data-ten': 'Vị trí cắt', oninput: e => { s.vt = +e.target.value; ve(); } }), h('output', {}));
+    moLop('Ảnh ' + (i + 1) + '/' + anh.length, xem,
+      h('div', { class: 'hang' }, h('button', { type: 'button', class: 'nut phu nho', 'aria-pressed': String(s.tudong), 'data-ten': 'Tự động', onclick: () => { s.tudong = !s.tudong; if (s.tudong && !s.da) s.da = 25; veLop(); } }, s.tudong ? '✓ Tự động' : 'Tự động'),
+        h('button', { type: 'button', class: 'nut phu nho', 'data-ten': 'Xem ảnh gốc', onpointerdown: () => goc(true), onpointerup: () => goc(false), onpointerleave: () => goc(false), onkeydown: e => { if (e.key === ' ') goc(true); }, onkeyup: () => goc(false) }, 'Giữ xem gốc'),
+        h('button', { type: 'button', class: 'tron', 'aria-label': 'Xoay ảnh', 'data-ten': 'Xoay ảnh', onclick: () => { s.xoay = (s.xoay + 90) % 360; ve(); } }, hinh(HINH.xoay))),
+      h('div', {}, thanh('sang', 'Sáng'), thanh('tp', 'Tương phản'), thanh('am', 'Ấm'), thanh('ruc', 'Màu đậm'), thanh('da', 'Mịn da', 0)),
+      h('div', { class: 'chon', style: 'margin-bottom:0', role: 'group', 'aria-label': 'Cắt khung' }, ['', '1:1', '4:5', '16:9'].map(t => h('button', { type: 'button', 'data-ten': 'Khung ' + (t || 'gốc'), 'aria-pressed': String(s.tile === t), onclick: () => { s.tile = t; veLop(); } }, t || 'Không cắt'))), vt,
+      i > 0 && h('button', { type: 'button', class: 'lkx', 'data-ten': 'Đưa ảnh lên đầu', onclick: () => { anh.splice(i, 1); anh.unshift(a); sua('soAnh', anh.length); dongLop(); capNhatAnh(); bao('Ảnh này đã là ảnh đầu tiên.'); } }, 'Đưa ảnh lên đầu'),
+      h('div', { class: 'hang' }, anh.length > 1 && nut('Áp dụng cả bộ', () => { const { xoay, tile, vt: v, ...chung } = s; dongLop(); chinhAnh(anh.map(b => [b, b === a ? s : { ...MOI, ...b.ts, ...chung }])); }, 'phu'), nut('Xong', () => { dongLop(); chinhAnh([[a, s]]); }, '')));
+    ve();
+  };
+  veLop();
+}
+/* PhotoTK: ảnh nằm chờ ở máy chủ, máy tính có PhotoTK lấy về chỉnh rồi trả lại. */
+let henPtk = 0, ttPtk = null, ganPtk = false;
+function vePtk() {
+  const o = $('#ptk'); if (!o) return; if (!bai.ptk) return o.replaceChildren();
+  const t = ttPtk, chu = !t ? 'Đang hỏi máy PhotoTK' : t.st === 'gui' ? 'Đang gửi ảnh ' + t.xong + '/' + bai.ptk.n + '. Giữ app mở.' : t.st === 'lam' ? 'PhotoTK đang chỉnh, xong ' + t.xong + '/' + bai.ptk.n + ' ảnh' : !t.may ? 'Máy tính PhotoTK chưa mở. Ảnh đang nằm chờ, mở máy là chạy.' : 'Đang xếp hàng ở máy PhotoTK';
+  o.replaceChildren(h('div', { class: 'cho' }, h('p', { role: 'status' }, chu), nut('Thôi chờ', async () => { const lo = bai.ptk?.lo; delete bai.ptk; ttPtk = null; clearTimeout(henPtk); luuNhap(); vePtk(); if (lo) goi('ptkHuy', { lo }).catch(() => {}); }, 'phu nho')));
+  if (!ganPtk && (!t || t.st !== 'gui')) { clearTimeout(henPtk); henPtk = setTimeout(hoiPtk, t ? 8000 : 300); }
+}
+async function guiPtk() {
+  if (bai.ptk || dangChinh) return bao('Đang có một bộ ảnh chờ chỉnh.');
+  const ds = [...anh], lo = crypto.randomUUID(); viec = 'Gửi ảnh cho PhotoTK'; ds.forEach((a, i) => { a.lo = lo + '/' + i; });
+  bai.ptk = { lo, n: ds.length }; ttPtk = { st: 'gui', xong: 0 }; luuNhap(); vePtk();
+  const con = () => bai.ptk?.lo === lo && phien;
+  try {
+    for (const [i, a] of ds.entries()) { if (!con()) return; const q = { lo, i, n: ds.length, data: await doc64(a.goc) }; await goi('ptkGui', q).catch(x => { if (['MANG', 'SERVER', 'BUSY'].includes(x.code)) return goi('ptkGui', q); throw x; }); if (!con()) return; ttPtk.xong = i + 1; vePtk(); }
+    ttPtk = null; vePtk();
+  } catch (x) { if (bai.ptk?.lo === lo) { delete bai.ptk; ttPtk = null; luuNhap(); vePtk(); } if (phien) loiViec(x, 'Gửi PhotoTK'); }
+}
+async function hoiPtk() {
+  const p = bai.ptk; if (!p || !phien || ganPtk) return; ganPtk = true;
+  try {
+    const t = await goi('ptkXem', { lo: p.lo }); if (bai.ptk !== p) return;
+    ttPtk = t;
+    if (t.st === 'xong') {
+      const moLai = !anh.length, ra = [];
+      for (let i = 0; i < p.n; i++) { const a = anh.find(x => x.lo === p.lo + '/' + i); if (!a && !moLai) continue; const d = await goi('ptkLay', { lo: p.lo, i }); if (bai.ptk !== p) return; ra.push([a, await nhoAnh(new Blob([un64(d.data)], { type: 'image/jpeg' }), 2048, 3.6e6)]); }
+      delete bai.ptk; ttPtk = null;
+      for (const [a, b] of ra) if (a) { if (anh.includes(a)) { a.ts = null; thayAnh(a, b, 'ptk'); } } else anh.push({ b, goc: b, url: URL.createObjectURL(b), id: {}, sua: 'ptk' });
+      if (moLai) sua('soAnh', anh.length); luuNhap(); bao('PhotoTK đã chỉnh xong ' + ra.length + ' ảnh.'); goi('ptkHuy', { lo: p.lo }).catch(() => {});
+      if (man === 'Soạn bài' && !lop.firstChild) veSoan();
+    } else if (t.st === 'loi') { delete bai.ptk; ttPtk = null; luuNhap(); loiViec(new Loi({ code: 'PTK', msg: 'PhotoTK chưa chỉnh được bộ này. Bạn có thể gửi lại hoặc chỉnh trên máy.', detail: t.err }), 'PhotoTK'); }
+  } catch (x) { if (x.code === 'BAD' && bai.ptk === p) { delete bai.ptk; luuNhap(); bao('Bộ ảnh chờ PhotoTK không còn. Hãy gửi lại.'); } }
+  finally { ganPtk = false; if (man === 'Soạn bài') vePtk(); }
+}
 
 /* ---------- Kiểm tra từng trang và gửi ---------- */
 const noiDung = id => ({ msg: bai.msg, cm: bai.cm, ...bai.rieng[id] });
@@ -470,7 +561,7 @@ addEventListener('online', guiCho);
 function loiViec(x, viTri, trang = '', imLang) {
   if (!imLang) bao(x.message);
   ghi('Lỗi: ' + (x.code || 'APP'));
-  if (['AUTH', 'CODE', 'BUSY', 'TIME', 'MISSING', 'EMPTY', 'LIMIT', 'LIVE'].includes(x.code)) return;
+  if (['AUTH', 'CODE', 'BUSY', 'TIME', 'MISSING', 'EMPTY', 'LIMIT', 'LIVE', 'MAY'].includes(x.code)) return;
   guiGopY({ ...boiCanh(), auto: true, target: viTri, page: trang, error: (x.code || 'APP') + ': ' + x.message + (x.detail ? ' — ' + x.detail : '') });
 }
 let soLoi = 0;

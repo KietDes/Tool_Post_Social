@@ -14,7 +14,8 @@
 - [x] v0.1.0 bản thử: đăng nhập, danh sách trang, chữ + album ảnh, đăng ngay, hẹn, xóa lịch, bình luận chữ, góp ý
 - [ ] **Thử với Facebook thật trên trang thử nghiệm** và xem người ngoài có thấy bài không (quyết định các bước sau)
 - [ ] Bình luận kèm ảnh, Reels, video ngang
-- [ ] PhotoTK và chỉnh nhanh trên điện thoại
+- [x] v0.2.0 giao diện kiểu Business Suite: trang chủ, xem trước, lịch theo ngày, trang dùng thử `docs/thu.html`
+- [x] v0.3.0 chỉnh hình: chỉnh trên máy và cầu nối PhotoTK (đã chạy PhotoTK thật với máy chủ giả; chưa thử qua Google Drive thật)
 - [ ] Gemini, học từ bài cũ, chấm bài theo khuyến nghị của Facebook, giờ đăng tốt
 - [ ] Mẫu bình luận từng trang, thông tin cố định của LHU (chờ chủ dự án gửi)
 

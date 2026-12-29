@@ -2,7 +2,7 @@
 
 Làm trên máy tính, theo đúng thứ tự. Tên nút trên trang Meta và Google có thể khác một chút; vướng ở đâu thì chụp màn hình gửi Claude (che các mã bí mật).
 
-> **Không gửi vào chat và không dán vào file nào trong thư mục này:** App Secret, mã GitHub. Chỉ dán vào Script Properties ở bước 4.
+> **Không gửi vào chat và không dán vào file nào trong thư mục này:** App Secret, mã GitHub, mã `PTK_KEY`. Chỉ dán vào Script Properties ở bước 4.
 
 Hai địa chỉ sẽ dùng nhiều lần:
 
@@ -57,6 +57,14 @@ Gửi địa chỉ `/exec` cho Claude để điền vào `docs/config.js` và đ
 
 Chưa làm bước này thì góp ý vẫn được giữ trong bảng tính và tự gửi sau.
 
+## Bước 6b. Nối PhotoTK (không bắt buộc)
+Làm trên máy tính đã cài PhotoTK và Photoshop.
+1. Mở **Script Properties**, chép giá trị `PTK_KEY` (hàm `caiDat` đã tự tạo).
+2. Bấm đúp `phototk/CHAY.bat` trong thư mục dự án. Lần đầu, dán địa chỉ `/exec` và mã `PTK_KEY` vào cửa sổ đó.
+3. Để cửa sổ mở. App gửi ảnh thì máy tự chỉnh rồi trả lại; 2 ảnh mất khoảng 1 phút.
+
+PhotoTK chỉnh sáng, màu và da nhẹ; không cắt, không lọc bỏ ảnh. Tắt máy thì ảnh nằm chờ, mở lại là chạy tiếp. Lộ mã thì đổi `PTK_KEY` trong Script Properties, xóa `%USERPROFILE%\TKUP_Post\cau_noi.json` rồi chạy lại.
+
 ## Bước 7. Thử thật
 Thử trên trang thử nghiệm, theo thứ tự:
 1. Đăng nhập, xem danh sách trang có đúng không.
@@ -72,4 +80,4 @@ Trong ứng dụng Meta: **App roles → Roles → Add people**, chọn vai trò
 - **Android:** mở bằng Chrome → menu ba chấm → **Thêm vào màn hình chính** hoặc **Cài đặt ứng dụng**.
 
 ## Khi máy chủ có bản mới
-Dán lại `server/Code.gs`, rồi **Deploy → Manage deployments → bút chì → Version: New version → Deploy**. Không tạo deployment mới, vì địa chỉ `/exec` sẽ đổi.
+Dán lại `server/Code.gs` và `server/appsscript.json`, chạy lại hàm `caiDat` (đồng ý thêm quyền nếu Google hỏi), rồi **Deploy → Manage deployments → bút chì → Version: New version → Deploy**. Không tạo deployment mới, vì địa chỉ `/exec` sẽ đổi.

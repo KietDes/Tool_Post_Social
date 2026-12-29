@@ -1,6 +1,6 @@
 // Luôn lấy bản mới khi có mạng; mất mạng thì mở bản đã lưu.
-const KHO = 'tkup-post-v4';
-const FILE = ['./', 'index.html', 'style.css', 'config.js', 'app.js', 'logo.svg', 'manifest.webmanifest', 'icon-192.png'];
+const KHO = 'tkup-post-v5';
+const FILE = ['./', 'index.html', 'style.css', 'config.js', 'anh.js', 'app.js', 'logo.svg', 'manifest.webmanifest', 'icon-192.png'];
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(KHO).then(c => c.addAll(FILE))); });
 self.addEventListener('activate', e => e.waitUntil(caches.keys().then(k => Promise.all(k.filter(x => x !== KHO && x.startsWith('tkup-post')).map(x => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener('fetch', e => {
