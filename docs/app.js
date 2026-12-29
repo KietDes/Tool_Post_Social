@@ -181,8 +181,9 @@ async function vao() {
     toi = await goi('me');
     // App bị tắt giữa lúc gửi: lấy lại kết quả từng trang của đúng bài nháp này.
     if (bai.daGui) for (const j of await goi('jobs')) if (j.id === bai.id + '_' + j.pageId) kq[j.pageId] = dat(TT[j.st] ? (j.st === 'sending' ? 'unknown' : j.st) : 'error', { link: j.link, loi: j.err });
-    bai.trang = bai.trang.filter(id => toi.pages.some(p => p.id === id && p.canPost)); veSoan(); guiCho();
-    if (Object.keys(kq).length) { bao('Bài này đang gửi dở. Bấm Kiểm tra từng trang để xem.'); } else if (bai.soAnh && !anh.length) bao('Nháp trước có ' + bai.soAnh + ' ảnh. Hãy chọn lại ảnh.');
+    bai.trang = bai.trang.filter(id => toi.pages.some(p => p.id === id && p.canPost)); const roi = xongHet(); veSoan(); guiCho();
+    if (roi) bao('Bài trước đã gửi xong. Xem ở mục Lịch.');
+    else if (Object.keys(kq).length) { bao('Bài này đang gửi dở. Bấm Kiểm tra từng trang để xem.'); } else if (bai.soAnh && !anh.length) bao('Nháp trước có ' + bai.soAnh + ' ảnh. Hãy chọn lại ảnh.');
   }
   catch (x) { if (phien) { cua('Lỗi kết nối', h('h1', {}, 'Chưa mở được'), h('p', { class: 'loi' }, x.message), nut('Thử lại', vao, 'vang rong')); } }
 }
@@ -206,6 +207,7 @@ const the = (...c) => h('section', { class: 'the' }, ...c);
 
 /* ---------- Soạn bài ---------- */
 function veSoan() {
+  if (xongHet()) return baiMoi();
   viec = 'Soạn bài';
   const luoi = h('div', { class: 'anh' });
   const veAnh = () => luoi.replaceChildren(...anh.map((a, i) => h('div', {}, h('img', { src: a.url, alt: 'Ảnh ' + (i + 1) }),
@@ -291,6 +293,11 @@ function veKiem() {
     h('div', { class: 'hang' }, con.length ? [nut('Sửa bài', veSoan, 'phu', { disabled: dangGui }), gui] : [nut('Soạn bài mới', baiMoi, ''), nut('Xem lịch', () => { baiMoi(); veLich(true); }, 'phu')]));
   kiemLai();
 }
+/** Bài trong ô soạn đã lên hết các trang: không còn là nháp nữa. */
+const xongHet = () => bai.daGui && bai.trang.length > 0 && bai.trang.every(id => ['posted', 'scheduled', 'canceled'].includes(kq[id]?.st));
+const nhapBan = () => (bai.msg.trim() || bai.cm.trim() || anh.length || bai.soAnh) && !xongHet();
+/** Đưa chữ của một bài trong Lịch về ô soạn. */
+function soanLai(j) { anh.forEach(a => URL.revokeObjectURL(a.url)); anh = []; bai = { ...moi(), msg: j.msg, cm: j.cm, trang: [j.pageId], hen: j.st === 'scheduled' }; kq = {}; luuNhap(); }
 function baiMoi() { anh.forEach(a => URL.revokeObjectURL(a.url)); anh = []; kq = {}; bai = moi(); luuNhap(); veSoan(); }
 
 const TT = { posted: ['Đã đăng', 'ok'], scheduled: ['Đã hẹn lịch', ''], canceled: ['Đã xóa lịch', 'tat'], sending: ['Đang gửi', 'cho'], unknown: ['Cần kiểm tra lại', 'cho'], error: ['Bị lỗi', 'hong'] };
@@ -364,16 +371,19 @@ function theBai(j) {
     cm && h('p', { class: 'goiy' }, cm), (j.err || j.cerr) && h('p', { class: 'loi' }, j.err || j.cerr), j.cancelBy && h('p', { class: 'goiy' }, 'Người xóa: ' + j.cancelBy),
     h('div', { class: 'hang', style: 'margin-top:12px' },
       j.st === 'scheduled' && nut('Xóa lịch', e => xoaLich(j, e.currentTarget), 'xoa nho'),
+      ['canceled', 'error'].includes(j.st) && nut('Soạn lại', () => { if (nhapBan() && !confirm('Ô soạn bài đang có bài khác. Thay bằng nội dung này?')) return; soanLai(j); veSoan(); }, 'phu nho'),
       j.st === 'posted' && j.link && h('a', { class: 'nut phu nho', href: j.link, target: '_blank', rel: 'noopener' }, 'Mở bài'),
       j.st === 'posted' && j.cst === 'fail' && nut('Gửi lại bình luận', async e => { e.currentTarget.disabled = true; try { await goi('retryComment', { id: j.id }); } catch (x) { loiViec(x, 'Gửi lại bình luận', j.page); } if (phien) veLich(true); }, 'nho')));
 }
 async function xoaLich(j, b) {
-  if (!confirm('Xóa lịch đăng này trên trang ' + j.page + '?\nNội dung chữ được đưa lại vào ô soạn bài, ảnh cần chọn lại.')) return;
+  const cungBai = !bai.daGui && bai.msg.trim() === j.msg && bai.cm.trim() === j.cm, ban = nhapBan() && !cungBai;
+  if (!confirm('Xóa lịch đăng này trên trang ' + j.page + '?\n' + (ban ? 'Ô soạn bài đang có bài khác nên được giữ nguyên. Muốn lấy lại chữ của bài này, bấm Soạn lại ở mục Lịch.' : 'Nội dung chữ được đưa lại vào ô soạn bài, ảnh cần chọn lại.'))) return;
   b.disabled = true; viec = 'Xóa lịch';
   try {
     await goi('cancel', { id: j.id });
-    if (!bai.msg.trim() && !anh.length) { bai = { ...moi(), msg: j.msg, cm: j.cm, trang: [j.pageId], hen: true }; kq = {}; luuNhap(); bao('Đã xóa lịch. Nội dung đang ở mục Soạn bài.'); }
-    else bao('Đã xóa lịch.');
+    if (cungBai) { if (!bai.trang.includes(j.pageId)) { bai.trang.push(j.pageId); luuNhap(); } }      // xóa cùng một bài trên nhiều trang: gom các trang lại
+    else if (!ban) soanLai(j);
+    bao(ban ? 'Đã xóa lịch.' : 'Đã xóa lịch. Nội dung đang ở mục Soạn bài.');
   } catch (x) { loiViec(x, 'Xóa lịch', j.page); }
   if (phien) veLich(true);
 }
