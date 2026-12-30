@@ -51,7 +51,7 @@ function neBong(o) {
 let hen; function bao(t) { $('#bao').textContent = t; neBong($('#bao')); clearTimeout(hen); hen = setTimeout(() => { $('#bao').textContent = ''; }, 5000); }
 
 /* ---------- Trạng thái ---------- */
-let phien = null, toi = null, man = 'Khởi động', viec = '', lich = null, loiLich = '';
+let tay = false, phien = null, toi = null, man = 'Khởi động', viec = '', lich = null, loiLich = '';
 const vet = []; const ghi = s => { vet.push(new Date().toLocaleTimeString('vi-VN', VN) + ' ' + s); if (vet.length > 15) vet.shift(); };
 const moi = () => ({ id: crypto.randomUUID(), msg: '', cm: '', trang: [], hen: false, luc: '', rieng: {} });
 let bai = Object.assign(moi(), kho.get('nhap') || {}), anh = [], kq = {}, dangGui = false;
@@ -78,6 +78,7 @@ async function goi(action, q = {}) {
   catch (e) { if (e.code !== 'MANG' || !CHI_DOC.includes(action)) throw e; await new Promise(r => setTimeout(r, 900)); return goi1(action, q); }
 }
 async function goi1(action, q) {
+  if (tay && action !== 'feedback' && action !== 'khoe') return mayTay(action, q);
   let d;
   try {
     if (DEMO) d = await window.TKUP_DEMO.goi({ ...q, action, token: phien?.token });
@@ -90,6 +91,99 @@ async function goi1(action, q) {
   const e = new Loi(d);
   if (d.code === 'AUTH' || d.code === 'FB_TOKEN') { quenPhien(); veDangNhap(d.msg); }
   throw e;
+}
+
+/* ---------- Tự bấm đăng: dùng ngay khi chưa nối được Facebook ----------
+ * App soạn bài, chỉnh ảnh, giữ sổ lịch trên máy. Người dùng tự đăng trong Facebook hoặc Business Suite.
+ * Không đăng nhập, không gọi API Facebook, không điều khiển trang Facebook. */
+const BS = 'https://business.facebook.com/latest/';
+const soTay = () => kho.get('tayLich') || [];
+const quaGio = j => j.tay && j.st === 'scheduled' && j.when * 1000 < Date.now();
+function mayTay(action, q) {
+  const ds = soTay(), j = ds.find(x => x.id === q.id);
+  if (action === 'me') return { name: 'Tự bấm đăng', pages: (kho.get('tayTrang') || []).map(p => ({ ...p, canPost: true, canComment: true })) };
+  if (action === 'jobs') return ds;
+  if (action === 'tayGhi') { kho.set('tayLich', [q.bai, ...ds.filter(x => x.id !== q.bai.id)].slice(0, 300)); return q.bai; }
+  if (action === 'cancel' && j) { j.st = 'canceled'; kho.set('tayLich', ds); return j; }
+  throw new Loi({ code: 'BAD', msg: 'Việc này cần đăng nhập Facebook.' });
+}
+function vaoTay() { tay = true; phien = { token: '' }; kho.set('cheTay', 1); (kho.get('tayTrang') || []).length ? vao() : veTenTrang(); }
+/** Danh sách tên trang, mỗi dòng một trang. Giữ mã cũ khi tên không đổi để lịch không bị lạc. */
+function veTenTrang(loi) {
+  const cu = kho.get('tayTrang') || [];
+  const o = h('textarea', { id: 'tenTrang', 'data-ten': 'Tên các trang', 'aria-label': 'Tên các trang, mỗi dòng một trang', placeholder: 'Mỗi dòng một trang' }, cu.map(p => p.name).join('\n'));
+  cua('Tên các trang', h('h1', {}, 'Bạn đăng lên trang nào?'), h('p', { class: 'goiy' }, 'Gõ tên từng trang, mỗi dòng một trang. Danh sách chỉ lưu trên máy này.'), o,
+    loi && h('p', { class: 'loi', role: 'alert' }, loi),
+    h('div', { style: 'margin-top:16px' }, nut('Lưu và tiếp tục', () => {
+      const ten = [...new Set(o.value.split('\n').map(t => t.trim().slice(0, 100)).filter(Boolean))].slice(0, 60);
+      if (!ten.length) return veTenTrang('Hãy gõ ít nhất một tên trang.');
+      kho.set('tayTrang', ten.map(name => cu.find(p => p.name === name) || { id: 't' + crypto.randomUUID(), name })); vao();
+    }, 'vang rong')),
+    h('button', { class: 'lk', type: 'button', onclick: () => { if (cu.length) return vao(); quenPhien(); veDangNhap(); } }, 'Quay lại'));
+}
+/** Chép chữ. Phải gọi ngay trong lúc bấm nút thì trình duyệt mới cho phép. */
+async function chep(t, xongChu) {
+  try { await navigator.clipboard.writeText(t); }
+  catch { const o = h('textarea', { style: 'position:fixed;top:0;opacity:0', readonly: true }, t); document.body.append(o); o.select(); const duoc = document.execCommand('copy'); o.remove(); if (!duoc) return bao('Máy không cho chép tự động. Hãy giữ vào ô nội dung để chép.'); }
+  bao(xongChu);
+}
+const tepAnh = () => anh.map((a, i) => new File([a.b], 'tkup-' + String(i + 1).padStart(2, '0') + (a.b.type === 'image/png' ? '.png' : '.jpg'), { type: a.b.type || 'image/jpeg' }));
+const chiaDuoc = () => { try { return !!navigator.canShare?.({ files: tepAnh().slice(0, 10) }); } catch { return false; } };
+async function taiAnhVe() {
+  for (const f of tepAnh()) { const u = URL.createObjectURL(f), a = h('a', { href: u, download: f.name }); document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); await new Promise(r => setTimeout(r, 250)); }
+  bao('Đã tải ' + anh.length + ' ảnh về máy.');
+}
+function kiemGui() {
+  if (bai.soAnh && !anh.length) return 'Bài này có ' + bai.soAnh + ' ảnh nhưng app đã mở lại. Bấm Sửa bài để chọn lại ảnh.';
+  if (lucMs() && lucMs() < Date.now() + 21 * 60000) return 'Giờ hẹn đã quá sát. Hãy bấm Sửa bài để chọn giờ khác.';
+  return '';
+}
+/** Đưa từng trang sang Facebook. Chỉ ghi vào lịch khi người dùng xác nhận đã làm xong. */
+function veDang() {
+  viec = 'Tự bấm đăng';
+  const ds = toi.pages.filter(p => bai.trang.includes(p.id)), con = ds.filter(p => !xong(p.id)), chia = anh.length > 0 && chiaDuoc();
+  const lamXong = async p => {
+    const n = noiDung(p.id), st = bai.hen ? 'scheduled' : 'posted';
+    if (!confirm((bai.hen ? 'Bạn đã hẹn bài này ' + gio(lucMs()) : 'Bài đã lên') + ' trên trang ' + p.name + '?')) return;
+    bai.daGui = true;
+    await goi('tayGhi', { bai: { id: bai.id + '_' + p.id, tay: true, pageId: p.id, page: p.name, st, msg: n.msg.trim(), cm: n.cm.trim(), photos: anh.length, when: Math.floor(lucMs() / 1000), created: Date.now(), by: 'Tự bấm đăng' } });
+    kq[p.id] = dat(st); lich = null; luuNhap(); veDang();
+    if (ds.every(x => xong(x.id))) bao('Đã xong mọi trang.');
+  };
+  khung('Đăng bài', 'Soạn bài',
+    the(h('h2', {}, bai.hen ? 'Hẹn lịch ' + gio(lucMs()) : 'Đăng ngay'), h('p', { style: 'margin:0' }, con.length ? 'Làm lần lượt từng trang. App không tự đăng: bài chỉ lên khi bạn bấm đăng trên Facebook.' : 'Đã đánh dấu xong mọi trang.')),
+    ...ds.map(p => {
+      const n = noiDung(p.id), r = kq[p.id];
+      if (xong(p.id)) return h('section', { class: 'the fb' }, dauFb(p, r), n.cm.trim() && nut('Chép bình luận', () => chep(n.cm.trim(), 'Đã chép bình luận.'), 'phu rong'));
+      return h('section', { class: 'the fb', 'data-dang': p.id }, dauFb(p),
+        h('div', { class: 'buoc' },
+          n.msg.trim() && nut('Chép nội dung', () => chep(n.msg.trim(), 'Đã chép nội dung của ' + p.name + '.'), 'phu rong'),
+          ...(chia ? Array.from({ length: Math.ceil(anh.length / 10) }, (_, k) => nut(anh.length > 10 ? 'Chia sẻ ảnh ' + (k * 10 + 1) + ' đến ' + Math.min(anh.length, k * 10 + 10) : 'Chia sẻ ' + anh.length + ' ảnh', () => navigator.share({ files: tepAnh().slice(k * 10, k * 10 + 10) }).catch(x => { if (x.name !== 'AbortError') bao('Máy không chia sẻ được bộ ảnh này. Hãy bấm Tải ảnh.'); }), 'phu rong', { 'data-ten': 'Chia sẻ ảnh' })) : []),      // Android chỉ nhận 10 file mỗi lần
+          anh.length > 0 && nut('Tải ' + anh.length + ' ảnh', taiAnhVe, 'phu rong', { 'data-ten': 'Tải ảnh' }),
+          h('a', { class: 'nut phu rong', 'data-ten': 'Mở Business Suite', href: BS + 'composer', target: '_blank', rel: 'noopener' }, 'Mở Business Suite'),
+          h('p', { class: 'goiy' }, 'Trong Business Suite: chọn đúng trang ' + p.name + ', dán nội dung, thêm ảnh' + (bai.hen ? ', đặt lịch ' + gio(lucMs()) + '.' : ', rồi bấm đăng.') + (n.cm.trim() ? ' Bài lên rồi mới dán bình luận.' : '')),
+          n.cm.trim() && nut('Chép bình luận', () => chep(n.cm.trim(), 'Đã chép bình luận.'), 'phu rong'),
+          nut(bai.hen ? 'Đã hẹn xong' : 'Đã đăng xong', () => lamXong(p), 'rong')));
+    }),
+    h('div', { class: 'hang' }, con.length ? nut('Quay lại kiểm tra', veKiem, 'phu') : [nut('Soạn bài mới', baiMoi, ''), nut('Xem lịch', () => { baiMoi(); veLich(true); }, 'phu')]));
+}
+/** AI khi tự bấm đăng: app viết sẵn yêu cầu, người dùng dán sang Gemini rồi dán kết quả về. */
+function aiTay() {
+  const o = bai.aiO, T = window.TKUP_TAY, ds = bai.trang.map(id => toi.pages.find(p => p.id === id)), coAnh = o.anh && anh.length > 0;
+  const nhac = T.loiNhac(o, ds.map(p => p.name), coAnh), ra = h('textarea', { id: 'aiRa', 'data-ten': 'Kết quả AI', placeholder: 'Dán toàn bộ câu trả lời của Gemini vào đây' }), loi = h('p', { class: 'loi', role: 'alert' });
+  moLop('Viết bằng Gemini',
+    h('p', {}, 'Chép yêu cầu, mở Gemini rồi dán vào' + (coAnh ? ', đính kèm ảnh của bài' : '') + '. Gemini viết xong thì chép câu trả lời và dán về đây.'),
+    h('div', { class: 'hang' }, nut('Chép yêu cầu', () => chep(nhac, 'Đã chép yêu cầu.'), ''), h('a', { class: 'nut phu', 'data-ten': 'Mở Gemini', href: 'https://gemini.google.com/app', target: '_blank', rel: 'noopener' }, 'Mở Gemini')),
+    h('div', { 'data-ai': '1' }, h('label', { class: 'nhan', for: 'aiRa' }, 'Câu trả lời của Gemini'), ra), loi,
+    nut('Đưa vào bài', () => {
+      const kqA = T.tach(ra.value, ds.length); if (!kqA) { loi.textContent = ra.value.trim() ? 'Câu trả lời thiếu bài của một số trang. Hãy chép lại toàn bộ câu trả lời.' : 'Hãy dán câu trả lời của Gemini.'; return; }
+      if (ds.some(p => kq[p.id])) { loi.textContent = 'Bài này đã đăng ở một số trang. Hãy tạo bài mới.'; return; }
+      const nguon = o.tin + '\n' + o.them, bs = kqA.map(b => ({ msg: T.lienKet(b.msg, nguon), cm: T.lienKet(b.cm, nguon) }));
+      bai.truoc = { msg: bai.msg, cm: bai.cm, rieng: bai.rieng }; sua('msg', bs[0].msg); bai.cm = bs[0].cm; bai.rieng = {};
+      if (ds.length > 1) ds.forEach((p, i) => { bai.rieng[p.id] = bs[i]; });
+      bai.ai = { rieng: ds.length > 1, ok: false, so: [...new Set(bs.flatMap((b, i) => T.soLa((b.msg + '\n' + b.cm).split(ds[i]?.name || '\n\n\n').join(' '), nguon)))], doc: [], thay: [] };
+      luuNhap(); dongLop(); veSoan(); bao(bs.some(b => thieu(b.msg + b.cm)) ? 'Còn chỗ [CẦN BỔ SUNG], hãy điền trước khi đăng.' : 'Đã đưa vào bài. Hãy đọc và đối chiếu trước khi đăng.');
+    }, 'vang rong'));
 }
 
 /* ---------- PIN: phiên đăng nhập được mã hóa bằng PIN trên máy ---------- */
@@ -112,7 +206,7 @@ async function moPhien(pin) {
     return JSON.parse(new TextDecoder().decode(c));
   } catch { p.sai++; kho.set('phien', p.sai >= 5 ? null : p); return 5 - p.sai; }
 }
-function quenPhien() { phien = null; toi = null; lich = null; ngoai = {}; lanLich++; dangLich = false; kho.set('phien', null); }
+function quenPhien() { tay = false; kho.set('cheTay', null); phien = null; toi = null; lich = null; ngoai = {}; lanLich++; dangLich = false; kho.set('phien', null); }
 
 /* ---------- Màn hình cửa: đăng nhập, mã 6 số, PIN ---------- */
 function cua(ten, ...con) {
@@ -131,7 +225,9 @@ function veDangNhap(loi) {
   cua('Đăng nhập', h('h1', {}, 'TKUP Post'),
     h('p', { class: 'goiy' }, 'Tài khoản Facebook quản lý trang nào, bạn sẽ thấy trang đó.'),
     loi && h('p', { class: 'loi', role: 'alert' }, loi),
-    h('div', { style: 'margin-top:22px' }, nut('Đăng nhập bằng Facebook', batDau, 'vang rong')), h('p', {}),
+    h('div', { style: 'margin-top:22px' }, nut('Đăng nhập bằng Facebook', batDau, 'vang rong')),
+    h('div', { style: 'margin-top:12px' }, nut('Dùng ngay, tự bấm đăng', vaoTay, 'phu rong')),
+    h('p', { class: 'goiy' }, 'Chưa nối được Facebook vẫn dùng được: app soạn bài, chỉnh ảnh và giữ lịch, bạn tự bấm đăng.'),
     dungCho && h('button', { class: 'lk', type: 'button', 'data-ten': 'Nhập mã 6 số', onclick: () => veMa() }, 'Tôi có mã 6 số'),
     h('p', { class: 'goiy' }, 'Mật khẩu nhập trên trang của Facebook. TKUP Post không thấy và không lưu mật khẩu.'));
 }
@@ -246,7 +342,7 @@ function veSoan() {
   const docLuc = () => bai.luc ? 'Bài sẽ lên lúc ' + gio(Date.parse(bai.luc + ':00+07:00')) : '';
   const lucDoc = h('p', { style: 'margin:10px 0 0;font-weight:700', 'aria-live': 'polite' }, docLuc());
   const lucO = h('input', { type: 'datetime-local', id: 'luc', 'data-ten': 'Giờ hẹn', value: bai.luc, onchange: e => { sua('luc', e.target.value); lucDoc.textContent = docLuc(); xemTruoc(); } });
-  const lucKhoi = h('div', { hidden: !bai.hen }, h('label', { class: 'nhan', for: 'luc' }, 'Giờ đăng (giờ Việt Nam)'), lucO, lucDoc, h('p', { class: 'goiy' }, 'Từ 12 phút đến 29 ngày kể từ bây giờ.'));
+  const lucKhoi = h('div', { hidden: !bai.hen }, h('label', { class: 'nhan', for: 'luc' }, 'Giờ đăng (giờ Việt Nam)'), lucO, lucDoc, h('p', { class: 'goiy' }, 'Từ ' + (tay ? 30 : 12) + ' phút đến 29 ngày kể từ bây giờ.'));
   const che = (t, v) => h('button', { type: 'button', 'data-ten': t, 'aria-pressed': String(bai.hen === v), onclick: e => { sua('hen', v); lucKhoi.hidden = !v; [...e.currentTarget.parentNode.children].forEach(x => x.setAttribute('aria-pressed', String(x === e.currentTarget))); } }, t);
   const gon = toi.pages.length > 6 && !moTrang, hienT = gon ? toi.pages.filter((p, i) => i < 4 || bai.trang.includes(p.id)) : toi.pages;
   const duoc = toi.pages.filter(p => p.canPost);
@@ -290,7 +386,7 @@ function loiSoan() {
   if (!bai.trang.length) return 'Hãy chọn ít nhất một trang.';
   if (dangChinh) return 'Đang chỉnh ảnh, đợi vài giây.';
   if (bai.ptk) return 'PhotoTK chưa chỉnh xong ảnh. Đợi thêm, hoặc bấm Thôi chờ để dùng ảnh hiện tại.';
-  if (bai.hen) { const t = lucMs(); if (!t) return 'Hãy chọn giờ đăng.'; if (t < Date.now() + 720000) return 'Giờ hẹn phải cách bây giờ hơn 12 phút.'; if (t > Date.now() + 29 * 864e5) return 'Chỉ hẹn được trong 29 ngày tới.'; }
+  if (bai.hen) { const t = lucMs(); if (!t) return 'Hãy chọn giờ đăng.'; if (t < Date.now() + (tay ? 30 : 12) * 60000) return 'Giờ hẹn phải cách bây giờ hơn ' + (tay ? 30 : 12) + ' phút.'; if (t > Date.now() + 29 * 864e5) return 'Chỉ hẹn được trong 29 ngày tới.'; }
   return '';
 }
 async function nhoAnh(f, canh, toiDa) {
@@ -332,7 +428,7 @@ function moLop(ten, ...con) {
 const theChon = (ten, phu, fn, chinh) => h('button', { type: 'button', class: 'cach' + (chinh ? ' chinh' : ''), 'data-ten': ten, onclick: fn }, h('b', {}, ten), h('span', {}, phu));
 function moChonCach() {
   ghi('Mở Chỉnh hình'); const rong = matchMedia('(min-width:1000px)').matches;
-  const ptk = theChon('Gửi PhotoTK trên máy tính', 'Đều sáng, đều màu, làm đẹp da nhẹ bằng Photoshop. Máy tính có PhotoTK phải đang mở. App không cắt và không bỏ ảnh nào.', () => { dongLop(); guiPtk(); }, rong);
+  const ptk = !tay && theChon('Gửi PhotoTK trên máy tính', 'Đều sáng, đều màu, làm đẹp da nhẹ bằng Photoshop. Máy tính có PhotoTK phải đang mở. App không cắt và không bỏ ảnh nào.', () => { dongLop(); guiPtk(); }, rong);
   const nhanh = theChon('Chỉnh nhanh cả bộ', 'Cân sáng, cân màu và mịn da nhẹ cho ' + anh.length + ' ảnh, làm ngay trên máy này.', () => { dongLop(); chinhAnh(anh.map(a => [a, { ...MOI, ...a.ts, tudong: true, da: a.ts?.da || 25 }])); }, !rong);
   moLop('Chỉnh hình', ...(rong ? [ptk, nhanh] : [nhanh, ptk]), theChon('Chỉnh từng ảnh', 'Tự kéo sáng, màu, cắt khung, xoay ảnh.', () => moChinh(0)),
     anh.some(a => a.sua) && theChon('Trả về ảnh gốc', 'Bỏ mọi phần đã chỉnh của cả bộ.', () => { if (!confirm('Bỏ mọi phần đã chỉnh?')) return; dongLop(); chinhAnh(anh.map(a => [a, { ...MOI }])); }));
@@ -411,6 +507,7 @@ function moAi() {
     h('p', { id: 'aiLoi', class: 'loi', role: 'alert' }), viet);
 }
 async function chayAi() {
+  if (tay) { const o = bai.aiO; if (!o.tin.trim() && !(o.anh && anh.length)) { $('#aiLoi').textContent = 'Hãy nhập thông tin hoặc thêm ảnh.'; return; } return aiTay(); }
   const o = bai.aiO, cu = bai, lan = ++aiLan, dung = o.anh ? anh.slice(0, 6) : [], loi = t => { if ($('#aiLoi')) $('#aiLoi').textContent = t; };
   if (!o.tin.trim() && !dung.length) return loi('Hãy nhập thông tin hoặc thêm ảnh.');
   if (bai.trang.some(id => kq[id] && kq[id].st !== 'error')) return loi('Bài này đã gửi rồi. Hãy tạo bài mới.');
@@ -442,9 +539,9 @@ function veKiem() {
   const loiO = {};
   const kiemLai = () => { let hong = false; for (const p of con) { const n = noiDung(p.id), l = thieu(n.msg + n.cm) ? 'Còn chỗ [CẦN BỔ SUNG]. Điền đủ rồi mới đăng được.' : n.cm.trim() && !p.canComment ? 'Trang này chưa cho bạn quyền bình luận. Hãy xóa bình luận ở đây.' : !n.msg.trim() && !anh.length ? 'Trang này chưa có nội dung.' : ''; loiO[p.id].textContent = l; if (l) hong = true; } gui.disabled = hong || dangGui || !!(bai.ai && !bai.ai.ok); };
   const daThu = Object.keys(kq).length > 0;
-  const gui = nut(daThu ? 'Gửi lại trang lỗi' : (bai.hen ? 'Hẹn lịch ' : 'Đăng ngay ') + ds.length + ' trang', () => guiHet(con), 'vang rong', { 'data-ten': daThu ? 'Gửi lại' : bai.hen ? 'Hẹn lịch' : 'Đăng ngay' });
+  const gui = nut(daThu ? (tay ? 'Đăng tiếp ' + con.length + ' trang' : 'Gửi lại trang lỗi') : (bai.hen ? 'Hẹn lịch ' : 'Đăng ngay ') + ds.length + ' trang', () => { if (!tay) return guiHet(con); const l = kiemGui(); l ? bao(l) : veDang(); }, 'vang rong', { 'data-ten': daThu ? 'Gửi lại' : bai.hen ? 'Hẹn lịch' : 'Đăng ngay' });
   khung('Kiểm tra', 'Soạn bài',
-    the(h('h2', {}, bai.hen ? 'Hẹn lịch' : 'Đăng ngay'), h('p', {}, bai.hen ? gio(lucMs()) : 'Bài lên trang ngay sau khi bạn xác nhận.'), h('p', { style: 'margin:0' }, 'Trang: ' + ds.map(p => p.name).join(', '))),
+    the(h('h2', {}, bai.hen ? 'Hẹn lịch' : 'Đăng ngay'), h('p', {}, bai.hen ? gio(lucMs()) : tay ? 'Bước sau bạn tự bấm đăng trên Facebook.' : 'Bài lên trang ngay sau khi bạn xác nhận.'), h('p', { style: 'margin:0' }, 'Trang: ' + ds.map(p => p.name).join(', '))),
     con.length > 0 && theDoiChieu(kiemLai),
     ...ds.map(p => {
       const n = noiDung(p.id), r = kq[p.id], khoaO = xong(p.id) || dangGui || (r && r.st === 'unknown');
@@ -521,12 +618,12 @@ async function guiHet(ds) {
 /* ---------- Trang chủ ---------- */
 async function veNha(tai) {
   viec = 'Xem trang chủ';
-  const ds = caLich(), can = ds.filter(j => canXem(j) || matLich(j)), sap = ds.filter(j => j.st === 'scheduled').sort((a, b) => a.when - b.when);
-  const dong = (j, phu) => h('button', { type: 'button', class: 'dong', 'data-ten': 'Mở lịch', onclick: () => { locLich = { ...LOC0, trang: j.pageId, loai: j.st !== 'scheduled' || matLich(j) ? 'can' : 'hen' }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(j.page)), h('span', {}, h('b', {}, j.page), h('small', {}, phu), h('em', {}, j.msg.replace(/\s+/g, ' ').slice(0, 70) || 'Bài ảnh')));
+  const ds = caLich(), can = ds.filter(j => canXem(j) || matLich(j)), sap = ds.filter(j => j.st === 'scheduled' && !quaGio(j)).sort((a, b) => a.when - b.when);
+  const dong = (j, phu) => h('button', { type: 'button', class: 'dong', 'data-ten': 'Mở lịch', onclick: () => { locLich = { ...LOC0, trang: j.pageId, loai: j.st !== 'scheduled' || matLich(j) || quaGio(j) ? 'can' : 'hen' }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(j.page)), h('span', {}, h('b', {}, j.page), h('small', {}, phu), h('em', {}, j.msg.replace(/\s+/g, ' ').slice(0, 70) || 'Bài ảnh')));
   khung('Trang chủ', 'Trang chủ',
     h('section', { class: 'the chinh' }, h('h2', {}, nhapBan() ? 'Bạn đang soạn dở một bài' : 'Hôm nay đăng gì?'), nhapBan() && h('p', {}, (bai.msg.trim() || bai.aiO?.tin.trim() || 'Bài ảnh').replace(/\s+/g, ' ').slice(0, 90)), nut(nhapBan() ? 'Soạn tiếp' : 'Tạo bài', veSoan, 'vang rong'), nut('AI viết từ ảnh hoặc thông tin', () => { veSoan(); moAi(); }, 'mo2 rong')),
     loiLich && h('p', { class: 'loi' }, loiLich),
-    can.length > 0 && the(h('h2', {}, 'Cần bạn xem lại'), ...can.slice(0, 3).map(j => dong(j, matLich(j) ? 'Không còn trong lịch của Facebook' : j.cst === 'fail' && j.st === 'posted' ? 'Bình luận chưa gửi được' : TT[j.st]?.[0] || ''))),
+    can.length > 0 && the(h('h2', {}, 'Cần bạn xem lại'), ...can.slice(0, 3).map(j => dong(j, matLich(j) ? 'Không còn trong lịch của Facebook' : quaGio(j) ? 'Đã tới giờ, xem bài đã lên chưa' : j.cst === 'fail' && j.st === 'posted' ? 'Bình luận chưa gửi được' : TT[j.st]?.[0] || ''))),
     the(h('h2', {}, 'Sắp đăng'), ...(sap.length ? sap.slice(0, 3).map(j => dong(j, gio(j.when * 1000))) : [h('p', { class: 'goiy' }, lich ? 'Chưa có bài nào được hẹn.' : 'Đang tải')]), sap.length > 3 && nut('Xem cả ' + sap.length + ' bài', () => { locLich = { ...LOC0, loai: 'hen' }; veLich(); }, 'phu nho')),
     the(h('h2', {}, 'Trang của bạn'), ...toi.pages.map(p => { const cua = ds.filter(j => j.pageId === p.id), n = cua.filter(j => j.st === 'scheduled').length, cuoi = cua.filter(j => j.st === 'posted').sort((a, b) => (b.when || b.created / 1000) - (a.when || a.created / 1000))[0];
       return h('button', { type: 'button', class: 'dong', 'data-ten': 'Xem lịch trang', onclick: () => { locLich = { ...LOC0, trang: p.id }; veLich(); } }, h('span', { class: 'av nho', 'aria-hidden': 'true' }, chuCai(p.name)), h('span', {}, h('b', {}, p.name), h('small', {}, !p.canPost ? 'Bạn chưa có quyền đăng bài' : lich ? (n ? n + ' bài đang hẹn' : 'Chưa hẹn bài') + (cuoi ? ' · đăng gần nhất ' + gio(cuoi.when ? cuoi.when * 1000 : cuoi.created) : '') : ''))); })));
@@ -534,7 +631,7 @@ async function veNha(tai) {
 }
 
 /* ---------- Lịch ---------- */
-const canXem = j => ['error', 'unknown'].includes(j.st) || (j.st === 'posted' && j.cst === 'fail');
+const canXem = j => quaGio(j) || ['error', 'unknown'].includes(j.st) || (j.st === 'posted' && j.cst === 'fail');
 const ngayVn = ms => new Date(ms).toLocaleDateString('en-CA', VN), lucCua = j => j.when ? j.when * 1000 : j.created;
 const LOC0 = { loai: '', ngay: '', trang: '' }; let locLich = { ...LOC0 }, ngoai = {}, lanLich = 0, dangLich = false;
 /** Bài đặt bằng app cộng với bài Facebook báo về từ mọi nguồn khác. */
@@ -544,7 +641,7 @@ const matLich = j => !j.ngoai && ngoai[j.pageId]?.mat.includes(j.id);
 async function taiLich(moi) {
   const lan = ++lanLich, veLaiMan = () => { if (lan !== lanLich || !phien) return; if (man === 'Lịch') veLich(false); if (man === 'Trang chủ') veNha(false); };
   try { lich = await goi('jobs'); loiLich = ''; } catch (x) { if (!phien) return; loiLich = x.message; lich = lich || []; }
-  if (lan !== lanLich || !phien) return; dangLich = true; veLaiMan();
+  if (lan !== lanLich || !phien) return; if (tay) return veLaiMan(); dangLich = true; veLaiMan();
   const ds = toi.pages.map(p => p.id); let doi = false;
   for (let i = 0; i < ds.length; i += 10) {
     const nhom = ds.slice(i, i + 10);
@@ -554,7 +651,7 @@ async function taiLich(moi) {
   if (doi) try { const l = await goi('jobs'); if (lan === lanLich) lich = l; } catch { /* giữ bản vừa tải */ }      // giờ hẹn có thể vừa được cập nhật theo Facebook
   if (lan === lanLich) { dangLich = false; veLaiMan(); }
 }
-const LOC = [['', 'Tất cả', () => true], ['hen', 'Đã hẹn', j => j.st === 'scheduled'], ['dang', 'Đã đăng', j => j.st === 'posted'], ['can', 'Cần xem', j => canXem(j) || matLich(j)]];
+const LOC = [['', 'Tất cả', () => true], ['hen', 'Đã hẹn', j => j.st === 'scheduled' && !quaGio(j)], ['dang', 'Đã đăng', j => j.st === 'posted'], ['can', 'Cần xem', j => canXem(j) || matLich(j)]];
 /** Từ 7 ngày trước đến 29 ngày tới. Chấm vàng: có bài hẹn. Chấm xanh: có bài đã đăng. */
 function daiNgay(ds) {
   const co = {}; ds.forEach(j => { if (!['scheduled', 'posted'].includes(j.st)) return; const c = co[ngayVn(lucCua(j))] ||= { scheduled: 0, posted: 0 }; c[j.st]++; });
@@ -575,7 +672,8 @@ async function veLich(tai, moi) {
   const loiT = toi.pages.filter(p => (!locLich.trang || p.id === locLich.trang) && ngoai[p.id]?.loi), con = toi.pages.filter(p => (!locLich.trang || p.id === locLich.trang) && ngoai[p.id]?.con);
   let ngayTruoc = '';
   khung('Lịch', 'Lịch', h('div', { class: 'tren', style: 'margin-bottom:12px' }, h('h2', { style: 'margin:0' }, 'Lịch của trang'), h('button', { type: 'button', class: 'tron', 'aria-label': 'Tải lại', 'data-ten': 'Tải lại lịch', onclick: () => veLich(true, true) }, hinh(HINH.tai))),
-    loiLich && h('p', { class: 'loi' }, loiLich), daiTrang(tat),
+    loiLich && h('p', { class: 'loi' }, loiLich),
+    tay && h('div', { class: 'the' }, h('p', {}, 'Đây là các bài bạn đã đánh dấu trên máy này. Bài người khác đăng hoặc hẹn thì xem trong Business Suite.'), h('a', { class: 'nut phu rong', 'data-ten': 'Mở lịch Business Suite', href: BS + 'content_calendar', target: '_blank', rel: 'noopener' }, 'Mở lịch Business Suite')), daiTrang(tat),
     daiNgay(cua), h('div', { class: 'loc' }, LOC.map(([k, t, f]) => { const n = cua.filter(f).length; return h('button', { type: 'button', 'data-ten': 'Lọc ' + t, 'aria-pressed': String(locLich.loai === k), onclick: () => { locLich = { ...locLich, loai: k, ngay: '' }; veLich(false); } }, t + (k && n ? ' ' + n : '')); })),
     dangLich && lich && h('p', { class: 'goiy', role: 'status' }, 'Đang lấy bài từ Facebook'),
     ...loiT.map(p => h('p', { class: 'loi' }, p.name + ': chưa lấy được bài từ Facebook. ' + ngoai[p.id].loi)),
@@ -585,15 +683,18 @@ async function veLich(tai, moi) {
   if (tai) return taiLich(moi);
 }
 function theBai(j) {
-  const [chu, l] = TT[j.st] || [j.st, ''];
+  const [chu, l] = quaGio(j) ? TT.unknown : TT[j.st] || [j.st, ''];
   const cm = { wait: j.st === 'scheduled' ? 'Bình luận sẽ gửi sau khi bài lên vài phút' : 'Bình luận đang chờ gửi', done: 'Đã gửi bình luận', fail: 'Bình luận chưa gửi được' }[['posted', 'scheduled'].includes(j.st) && j.cst];
   return the(h('div', { class: 'fbd' }, h('span', { class: 'av', 'aria-hidden': 'true' }, chuCai(j.page)), h('div', {}, h('h3', {}, j.page), h('small', {}, (j.when ? (j.st === 'posted' ? '' : 'Hẹn ') + gio(j.when * 1000) : gio(j.created)))), h('span', { class: 'tt ' + l }, chu)),
     h('p', { class: 'goiy' }, j.ngoai ? 'Đặt ngoài TKUP Post' : (j.photos ? j.photos + ' ảnh · ' : '') + j.by),
+    quaGio(j) && h('p', { class: 'loi' }, 'Đã tới giờ hẹn. Mở trang xem bài đã lên chưa' + (j.cm ? ', rồi dán bình luận.' : '.')),
     matLich(j) && h('p', { class: 'loi' }, 'Lịch của Facebook không còn bài này, có thể ai đó đã xóa. Mở Business Suite để xem lại.'),
     h('p', { class: 'bai' }, j.msg.length > 220 ? j.msg.slice(0, 220) + '…' : j.msg || (j.ngoai ? 'Bài ảnh hoặc video, không có chữ' : '')),
     cm && h('p', { class: 'goiy' }, cm), (j.err || j.cerr) && h('p', { class: 'loi' }, j.err || j.cerr), j.cancelBy && h('p', { class: 'goiy' }, 'Người xóa: ' + j.cancelBy),
     h('div', { class: 'hang', style: 'margin-top:12px' },
       j.ngoai && j.st === 'scheduled' && h('a', { class: 'nut phu nho', href: 'https://business.facebook.com/latest/content_calendar?asset_id=' + encodeURIComponent(j.pageId), target: '_blank', rel: 'noopener' }, 'Mở Business Suite'),
+      quaGio(j) && nut('Bài đã lên', async () => { await goi('tayGhi', { bai: { ...j, st: 'posted' } }); veLich(true); }, 'nho'),
+      j.tay && j.cm && ['scheduled', 'posted'].includes(j.st) && nut('Chép bình luận', () => chep(j.cm, 'Đã chép bình luận.'), 'phu nho'),
       !j.ngoai && j.st === 'scheduled' && nut('Xóa lịch', e => xoaLich(j, e.currentTarget), 'xoa nho'),
       ['canceled', 'error'].includes(j.st) && nut('Soạn lại', () => { if (nhapBan() && !confirm('Ô soạn bài đang có bài khác. Thay bằng nội dung này?')) return; soanLai(j); veSoan(); }, 'phu nho'),
       j.st === 'posted' && j.link && h('a', { class: 'nut phu nho', href: j.link, target: '_blank', rel: 'noopener' }, 'Mở bài'),
@@ -601,7 +702,7 @@ function theBai(j) {
 }
 async function xoaLich(j, b) {
   const baiLuc = bai, cungBai = !bai.daGui && bai.msg.trim() === j.msg && bai.cm.trim() === j.cm, ban = nhapBan() && !cungBai;
-  if (!confirm('Xóa lịch đăng này trên trang ' + j.page + '?\n' + (ban ? 'Ô soạn bài đang có bài khác nên được giữ nguyên. Muốn lấy lại chữ của bài này, bấm Soạn lại ở mục Lịch.' : 'Nội dung chữ được đưa lại vào ô soạn bài, ảnh cần chọn lại.'))) return;
+  if (!confirm((tay ? 'Xóa bài này khỏi lịch trong app?\nLịch đã đặt trên Business Suite KHÔNG bị xóa theo, bạn cần xóa cả ở đó.\n' : 'Xóa lịch đăng này trên trang ' + j.page + '?\n') + (ban ? 'Ô soạn bài đang có bài khác nên được giữ nguyên. Muốn lấy lại chữ của bài này, bấm Soạn lại ở mục Lịch.' : 'Nội dung chữ được đưa lại vào ô soạn bài, ảnh cần chọn lại.'))) return;
   b.disabled = true; viec = 'Xóa lịch';
   try {
     await goi('cancel', { id: j.id });
@@ -610,7 +711,7 @@ async function xoaLich(j, b) {
     if (cu) { if (!bai.trang.includes(j.pageId)) { bai.trang.push(j.pageId); luuNhap(); } }      // xóa cùng một bài trên nhiều trang: gom các trang lại
     else if (dua) soanLai(j);
     if (dua && man === 'Soạn bài' && !lop.firstChild) veSoan();
-    bao(!dua ? 'Đã xóa lịch.' : 'Đã xóa lịch. Nội dung đang ở mục Soạn bài.');
+    bao((tay ? 'Đã xóa lịch trong app. Nhớ xóa cả trên Business Suite.' : 'Đã xóa lịch.') + (dua ? ' Nội dung đang ở mục Soạn bài.' : ''));
   } catch (x) { loiViec(x, 'Xóa lịch', j.page); }
   if (!phien) return;
   if (man === 'Lịch') veLich(true); else { lich = null; if (man === 'Trang chủ') veNha(true); }
@@ -619,6 +720,11 @@ async function xoaLich(j, b) {
 /* ---------- Tài khoản ---------- */
 function veTk() {
   viec = 'Quản lý tài khoản';
+  if (tay) return khung('Tài khoản', 'Tài khoản',
+    the(h('h2', {}, 'Đang tự bấm đăng'), h('p', { style: 'margin:0' }, 'App soạn bài, chỉnh ảnh và giữ lịch. Bạn tự bấm đăng trên Facebook hoặc Business Suite. Nháp và lịch chỉ nằm trên máy này, xóa dữ liệu trình duyệt là mất.')),
+    the(h('h2', {}, toi.pages.length + ' trang'), ...toi.pages.map(p => h('p', {}, p.name)), nut('Sửa danh sách trang', () => veTenTrang(), 'phu rong')),
+    the(h('p', {}, 'Khi Facebook đã nối được, đăng nhập để app tự đăng. Danh sách trang và lịch trên máy này vẫn được giữ.'), nut('Về màn đăng nhập', () => { quenPhien(); veDangNhap(); }, 'phu rong')),
+    h('p', { class: 'goiy' }, 'Phiên bản ' + CF.ver));
   khung('Tài khoản', 'Tài khoản',
     the(h('h2', {}, toi.name), h('p', { style: 'margin:0' }, 'Tự đăng xuất: ' + gio(toi.expires))),
     the(h('h2', {}, toi.pages.length + ' trang quản lý'), ...toi.pages.map(p => h('p', {}, p.name)),
@@ -717,6 +823,7 @@ const q = new URLSearchParams(location.search), p = kho.get('phien'), cho = kho.
 if (q.get('state') && (q.get('code') || q.get('error'))) veTuFacebook(q);
 else if (p && p.e > Date.now()) vePin();
 else if (cho && Date.now() - cho.t < 600000) veMa();
+else if (kho.get('cheTay')) vaoTay();
 else { kho.set('phien', null); veDangNhap(p && 'Đã đủ 30 ngày. Hãy đăng nhập lại Facebook.'); }
 if ('serviceWorker' in navigator && !DEMO) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();

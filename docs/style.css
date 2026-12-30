@@ -145,3 +145,5 @@ textarea{min-height:140px;max-height:60vh;resize:none;display:block}textarea.nga
 /* Máy tính: thanh mục đứng bên trái, xem trước bên phải */
 @media(min-width:1000px){.dau{padding-left:130px}.than{max-width:1060px;padding-left:120px;padding-bottom:80px}.hai{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:24px;align-items:start}.truoc{display:block;position:sticky;top:110px}
 .day{left:20px;right:auto;bottom:auto;top:130px;width:92px;margin:0}.day nav{flex-direction:column;border-radius:46px}.tab{flex:none;height:76px}.day .vet{width:auto;right:6px;bottom:auto;height:76px;transform:translateY(calc(var(--i)*100%))}#bao:not(:empty){bottom:30px}}
+
+.buoc{display:grid;gap:10px;margin-top:14px}.buoc .goiy{margin:0}.cua textarea{width:100%;min-height:150px;margin-top:16px;color:#10233F}

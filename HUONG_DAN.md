@@ -11,6 +11,16 @@ Hai địa chỉ sẽ dùng nhiều lần:
 | Địa chỉ app | `https://kietdes.github.io/Tool_Post_Social/` |
 | Chính sách riêng tư | `https://kietdes.github.io/Tool_Post_Social/rieng-tu.html` |
 
+## Dùng ngay, chưa cần nối Facebook
+
+Mở app, bấm **Dùng ngay, tự bấm đăng**, gõ tên các trang. App soạn bài, chỉnh ảnh, soạn sẵn yêu cầu cho Gemini và giữ lịch. Tới bước đăng: chép nội dung, chia sẻ hoặc tải ảnh, mở Business Suite, chọn đúng trang, dán và bấm đăng, rồi quay lại app bấm **Đã đăng xong**.
+
+- Nháp và lịch chỉ nằm trên máy đang dùng. Xóa dữ liệu trình duyệt là mất.
+- App không tự đăng và không tự biết bài đã lên hay chưa. Lịch đầy đủ của trang nằm trong Business Suite.
+- Bình luận đầu tiên phải dán tay sau khi bài lên.
+
+Các bước dưới đây dành cho lúc Meta đã mở quyền nhà phát triển.
+
 ## Bước 1. Bật trang web cho app
 1. Mở `https://github.com/KietDes/Tool_Post_Social/settings/pages`.
 2. **Source**: Deploy from a branch. **Branch**: `main`, thư mục `/docs`. Bấm **Save**.

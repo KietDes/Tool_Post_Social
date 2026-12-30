@@ -1,0 +1,54 @@
+<!DOCTYPE html><meta charset="utf-8"><title>Thử chế độ tự bấm đăng</title><iframe id="f" style="width:375px;height:760px;border:0"></iframe><pre id="kq">CHƯA XONG</pre>
+<script>
+const kq = [], F = document.getElementById('f'); let hoi = [], traLoi = true, chep = [], chia = [], goiMang = [];
+F.style.width = (new URLSearchParams(location.search).get('rong') || 375) + 'px';
+const dung = (d, m) => kq.push((d ? 'OK   ' : 'HỎNG ') + m), ngu = ms => new Promise(r => setTimeout(r, ms)), W = () => F.contentWindow, D = () => F.contentDocument;
+const cho = async (fn, m) => { for (let i = 0; i < 120; i++) { try { const x = fn(); if (x) return x; } catch {} await ngu(50); } throw new Error('Chờ mãi không thấy: ' + m + ' | đang ở: ' + D().body.innerText.slice(0, 300)); };
+const chu = () => D().body.innerText, co = t => cho(() => chu().includes(t), t), $ = s => D().querySelector(s), $$ = s => [...D().querySelectorAll(s)];
+const mo = async () => { F.src = 'about:blank'; await ngu(30); F.src = 'demo.html?demo=1'; await cho(() => W().GL && $('#bong') && $('main'), 'app mở');
+  W().confirm = m => { hoi.push(m); return traLoi; }; W().TKUP_DEMO.tre = 5; const g = W().TKUP_DEMO.goi; W().TKUP_DEMO.goi = q => { goiMang.push(q.action); return g(q); };
+  Object.defineProperty(W().navigator, 'clipboard', { configurable: true, value: { writeText: async t => { chep.push(t); } } });
+  Object.defineProperty(W().navigator, 'canShare', { configurable: true, value: o => o.files.length <= 10 }); Object.defineProperty(W().navigator, 'share', { configurable: true, value: async o => { chia.push(o); } }); };
+const nutCo = t => $$('button').find(x => !x.disabled && x.textContent.trim().startsWith(t)), bam = async t => { (await cho(() => nutCo(t), 'nút ' + t)).click(); await ngu(40); };
+const go = (s, v) => { const e = $(s); e.value = v; for (const k of ['input', 'change']) e.dispatchEvent(new (W().Event)(k, { bubbles: true })); };
+const vua = m => { const n = $$('button,a.nut').filter(b => { const r = b.getBoundingClientRect(); return r.width && (r.height < 43.5 || r.width < 43.5); }).map(b => b.textContent || b.ariaLabel); dung(D().documentElement.scrollWidth <= W().innerWidth && !n.length, m + ' vừa màn hình, nút đủ lớn ' + n); };
+const anhThu = async n => { const dt = new (W().DataTransfer)(); for (let i = 0; i < n; i++) { const c = D().createElement('canvas'); c.width = 300; c.height = 200; c.getContext('2d').fillRect(0, 0, 300, 200); dt.items.add(new (W().File)([await new Promise(r => c.toBlob(r, 'image/jpeg'))], 'a' + i + '.jpg', { type: 'image/jpeg' })); } const e = $('#chonAnh'); e.files = dt.files; e.dispatchEvent(new (W().Event)('change')); await cho(() => $$('.anh img').length === n, n + ' ảnh'); };
+const tab = async t => { $('[data-ten="Tab ' + t + '"]').click(); await ngu(60); }, so = () => JSON.parse(localStorage.getItem('tkup.tayLich') || '[]');
+(async () => {
+  localStorage.clear(); await mo(); vua('màn đăng nhập');
+  await bam('Dùng ngay, tự bấm đăng'); await co('Bạn đăng lên trang nào'); vua('màn tên trang');
+  await bam('Lưu và tiếp tục'); await co('ít nhất một tên trang'); dung(true, 'chưa gõ tên thì nhắc');
+  go('#tenTrang', ' Trang Một \n\nTrang Hai\nTrang Một\n<b>Ba</b>'); await bam('Lưu và tiếp tục'); await co('Hôm nay đăng gì'); vua('trang chủ');
+  dung(JSON.parse(localStorage.getItem('tkup.tayTrang')).length === 3 && chu().includes('<b>Ba</b>'), 'bỏ dòng trống, tên trùng; ký tự lạ hiện là chữ');
+  await bam('Tạo bài'); go('#msg', 'Bài [CẦN BỔ SUNG: giờ]'); go('#cm', 'Link: lhu.edu.vn'); await anhThu(12); await bam('✓Trang Một'); await bam('✓Trang Hai'); await bam('Kiểm tra từng trang'); await co('Còn chỗ');
+  const gui = () => $('[data-ten="Đăng ngay"],[data-ten="Hẹn lịch"],[data-ten="Gửi lại"]'); dung(gui().disabled, 'còn chỗ thiếu thì khóa');
+  const o = $$('textarea[data-ten="Nội dung"]'); go('#' + CSS.escape(o[0].id), 'Nội dung một'); go('#' + CSS.escape(o[1].id), 'Nội dung hai'); gui().click(); await co('Làm lần lượt từng trang'); vua('màn đăng');
+  dung(!so().length, 'chưa bấm xác nhận thì chưa ghi là đã đăng'); await bam('Chép nội dung'); dung(chep.at(-1) === 'Nội dung một', 'chép đúng nội dung của trang');
+  await bam('Chia sẻ ảnh 1 đến 10'); await bam('Chia sẻ ảnh 11 đến 12'); dung(chia[0].files.length === 10 && chia[1].files.length === 2 && !chia[0].text && chia[0].files[0].type === 'image/jpeg', '12 ảnh chia thành hai lượt, đúng loại ảnh');
+  { let tai = 0; const A = W().HTMLAnchorElement.prototype, c0 = A.click; A.click = function () { if (this.download) tai++; else c0.call(this); }; await bam('Tải 12 ảnh'); await co('Đã tải 12 ảnh'); A.click = c0; dung(tai === 12, 'tải đủ 12 ảnh'); }
+  dung($$('a.nut').every(a => new URL(a.href).hostname === 'business.facebook.com' && a.rel.includes('noopener')), 'link chỉ tới Business Suite');
+  traLoi = false; await bam('Đã đăng xong'); dung(!so().length, 'bấm Hủy thì không ghi'); traLoi = true; await bam('Đã đăng xong'); await cho(() => so().length === 1, 'ghi sổ'); dung(so()[0].st === 'posted' && so()[0].page === 'Trang Một' && so()[0].photos === 12, 'ghi đúng trang');
+  await mo(); await co('đang gửi dở'); dung(chu().includes('Soạn bài'), 'tắt app mở lại vào thẳng, không hỏi PIN'); await bam('Kiểm tra từng trang'); await bam('Đăng tiếp 1 trang'); dung($('#bao').textContent.includes('chọn lại ảnh'), 'mất ảnh sau khi mở lại thì nhắc');
+  await bam('Sửa bài'); await anhThu(1); await bam('Kiểm tra từng trang'); await bam('Đăng tiếp 1 trang'); await co('Làm lần lượt'); dung($$('[data-dang]').length === 1, 'chỉ còn trang chưa đăng'); await bam('Đã đăng xong'); await co('Đã đánh dấu xong'); dung(so().length === 2 && so()[0].msg === 'Nội dung hai', 'trang hai đúng nội dung riêng');
+  await bam('Soạn bài mới'); go('#msg', 'Bài hẹn'); go('#cm', 'Bình luận hẹn'); await bam('✓Trang Hai'); await bam('Hẹn lịch'); const gio = ms => new Date(ms + 7 * 36e5).toISOString().slice(0, 16);
+  go('#luc', gio(Date.now() + 15 * 6e4)); await bam('Kiểm tra từng trang'); dung($('#bao').textContent.includes('30 phút'), 'hẹn sát giờ thì chặn');
+  go('#luc', gio(Date.now() + 3 * 36e5)); await bam('Kiểm tra từng trang'); await bam('Hẹn lịch 1 trang'); await bam('Đã hẹn xong'); await co('Đã đánh dấu xong'); await bam('Xem lịch'); await co('Đã hẹn lịch'); vua('màn lịch'); dung(chu().includes('Bài người khác đăng hoặc hẹn thì xem trong Business Suite'), 'lịch nói rõ chỉ có bài đánh dấu trên máy');
+  await mo(); await co('Hôm nay đăng gì'); { const l = so(); l.find(x => x.msg === 'Bài hẹn').when = Math.floor(Date.now() / 1000) - 60; localStorage.setItem('tkup.tayLich', JSON.stringify(l)); } await tab('Trang chủ'); await co('Đã tới giờ, xem bài đã lên chưa'); dung(chu().includes('Chưa có bài nào được hẹn'), 'quá giờ thì báo, không tự coi là đã đăng');
+  await tab('Lịch'); await co('Đã tới giờ hẹn'); await bam('Chép bình luận'); dung(chep.at(-1) === 'Bình luận hẹn', 'chép bình luận sau khi bài lên'); await bam('Bài đã lên'); await cho(() => so().every(x => x.st === 'posted'), 'đổi trạng thái'); dung(true, 'xác nhận bài đã lên');
+  // Xóa lịch
+  await tab('Soạn bài'); go('#msg', 'Bài sẽ xóa'); await bam('✓Trang Một'); await bam('Hẹn lịch'); go('#luc', gio(Date.now() + 5 * 36e5)); await bam('Kiểm tra từng trang'); await bam('Hẹn lịch 1 trang'); await bam('Đã hẹn xong'); await bam('Xem lịch'); await bam('Xóa lịch'); await cho(() => so()[0].st === 'canceled', 'xóa'); dung(/KHÔNG bị xóa theo/.test(hoi.at(-1)), 'xóa lịch: nói rõ Business Suite không xóa theo');
+  // AI
+  await tab('Soạn bài'); await cho(() => $('#msg').value === 'Bài sẽ xóa', 'chữ về ô soạn'); if ($$('.trang[aria-pressed=true]').length === 1) await bam('✓Trang Hai'); await bam('AI viết bài'); await bam('Tôi đồng ý'); go('#aiTin', 'Khai giảng ngày 15/01/2027'); await bam('Viết bài'); await co('Câu trả lời của Gemini'); vua('bảng Gemini');
+  await bam('Chép yêu cầu'); dung(/### TRANG 1: Trang Một/.test(chep.at(-1)) && /### TRANG 2: Trang Hai/.test(chep.at(-1)) && /15\/01\/2027/.test(chep.at(-1)), 'yêu cầu có đủ trang và thông tin');
+  go('#aiRa', '### TRANG 1: Trang Một\nBài một'); await bam('Đưa vào bài'); dung(chu().includes('thiếu bài của một số trang'), 'câu trả lời thiếu trang thì không nhận');
+  go('#aiRa', '**### TRANG 1: Trang Một**\nKhai giảng 15/01/2027, 300 suất. Xem https://la.vn\n### BÌNH LUẬN 1\n(để trống)\n\n### TRANG 2: Trang Hai\nBài hai\n### BÌNH LUẬN 2\n'); await bam('Đưa vào bài'); await co('mỗi trang một bài riêng'); await bam('Đăng ngay'); await bam('Kiểm tra từng trang'); await co('Đối chiếu bài AI viết');
+  dung(chu().includes('300') && $$('textarea').some(t => /CẦN BỔ SUNG: đường link/.test(t.value)) && gui().disabled, 'nêu số lạ, chặn link lạ, bắt đối chiếu');
+  const T = W().TKUP_TAY; dung(T.tach('Chỉ một bài', 1)[0].msg === 'Chỉ một bài' && T.tach('', 1) === null && T.tach('### TRANG 1\n(bài viết)', 1) === null, 'tách câu trả lời: một bài trơn, rỗng, chưa điền');
+  { const n = '15/01/2027 lúc 7 giờ', b = 'Ngày 15 có 15 suất, 7 giờ, 300 bạn'; dung(JSON.stringify(T.soLa(b, n)) === JSON.stringify(W().soLa_(b, n)) && T.lienKet('a http://x.vn, b@c.vn', n) === W().lienKet_('a http://x.vn, b@c.vn', n), 'kiểm số và link giống hệt máy chủ'); }
+  await bam('Sửa bài'); await anhThu(1); await bam('Chỉnh hình'); dung(!chu().includes('Gửi PhotoTK') && chu().includes('Chỉnh nhanh cả bộ'), 'ẩn PhotoTK, vẫn chỉnh ảnh trên máy'); $('.tam [aria-label="Đóng"]').click();
+  await tab('Tài khoản'); await co('Đang tự bấm đăng'); vua('màn tài khoản'); await bam('Sửa danh sách trang'); go('#tenTrang', 'Trang Hai\nTrang Bốn'); const cu = JSON.parse(localStorage.getItem('tkup.tayTrang')).find(p => p.name === 'Trang Hai').id; await bam('Lưu và tiếp tục'); await cho(() => $('.tab'), 'vào'); dung(JSON.parse(localStorage.getItem('tkup.tayTrang'))[0].id === cu, 'sửa danh sách giữ mã trang cũ');
+  dung(!goiMang.length, 'không gọi máy chủ: ' + goiMang);
+  await tab('Tài khoản'); await bam('Về màn đăng nhập'); await co('Đăng nhập bằng Facebook'); await mo(); dung(chu().includes('Đăng nhập bằng Facebook') && so().length > 0, 'thoát chế độ: về đăng nhập, lịch vẫn giữ');
+  W().TKUP_DEMO.chon = 'A'; await bam('Đăng nhập bằng Facebook'); await co('Tạo mã PIN'); dung(true, 'đăng nhập Facebook vẫn chạy sau khi thoát');
+})().catch(e => dung(false, 'DỪNG: ' + e.message)).finally(() => { const h = kq.filter(x => x.startsWith('HỎNG')); const t = `TỔNG ${kq.length}, HỎNG ${h.length}\n` + (h.length ? h.join('\n') : kq.join('\n')); document.getElementById('kq').textContent = t; F.remove(); fetch('/tay.html', { method: 'POST', body: t }); });
+</script>
